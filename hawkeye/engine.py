@@ -518,6 +518,9 @@ def reconstruct(manifest_path, data_root, offset_bound=900, extra_target_shift=0
     if case.get("detector") == "yolo":
         requested = Path(case.get("weights", "yolo11n.pt"))
         choices = [manifest_path.parent / requested, data_root / requested, requested]
+        # Earlier browser imports saved the machine-specific path to the standard detector.
+        if case.get("time_basis") in {"recorder", "relative"} and requested.name == "yolo11n.pt":
+            choices.append(data_root / "yolo11n.pt")
         weights = next((path for path in choices if path.is_file()), None)
         if weights is None:
             raise ValueError(f"Local YOLO weights are missing: {requested}. Supply the installed checkpoint.")

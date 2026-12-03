@@ -168,7 +168,7 @@ def register_upload(data, title, clock_mode, geometry, detector, clips):
             "source": "local", "detector": detector, "time_basis": clock_mode, "cameras": cameras,
         }
         if detector == "yolo":
-            manifest["weights"] = (data / "yolo11n.pt").resolve().as_posix()
+            manifest["weights"] = "yolo11n.pt"
         write_json(manifest_path, manifest)
         read_case(manifest_path)
         folder.rename(cases / case_id)

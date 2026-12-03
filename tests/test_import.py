@@ -2,12 +2,13 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import cv2
 import numpy as np
 
 from hawkeye.archive import clock
-from hawkeye.engine import find_cases, latest_run
+from hawkeye.engine import find_cases, latest_run, write_json
 from hawkeye.footage_import import recorder_start, register_upload, upload_name, video_preview
 from hawkeye.import_pair import gate, import_pair
 from hawkeye.research import read_ground_calibration
@@ -43,6 +44,26 @@ class CameraSetupTests(unittest.TestCase):
                     preview = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_GRAYSCALE)
                     self.assertAlmostEqual(float(preview.mean()), float(np.mean(planes[0])), delta=2)
                     self.assertNotIn("visibility", video_preview(path, at=.2)[0])
+
+    def test_failed_json_write_closes_staging_file_before_cleanup(self):
+        with TemporaryDirectory() as tmp:
+            target = Path(tmp) / "result.json"
+            write_json(target, {"status": "ok"})
+            with self.assertRaises(ValueError):
+                write_json(target, {"bad": float("nan")})
+            self.assertEqual(json.loads(target.read_text()), {"status": "ok"})
+            self.assertEqual(list(Path(tmp).iterdir()), [target])
+
+    def test_browser_import_reuses_checkpoint_from_destination_data_folder(self):
+        with TemporaryDirectory() as tmp, patch("hawkeye.footage_import.yolo_available", return_value=True):
+            root = Path(tmp)
+            a, b = root / "a.mp4", root / "b.mp4"
+            a.write_bytes(b"first")
+            b.write_bytes(b"second")
+            points = [(0.2, .2), (.8, .2), (.8, .7), (.2, .7)]
+            case = register_upload(root, "Pair", "relative", "floor", "yolo",
+                                   [(a, points, None), (b, points, None)])
+            self.assertEqual(case["weights"], "yolo11n.pt")
 
     def test_uploaded_clips_can_be_calibrated_without_recorder_times(self):
         with TemporaryDirectory() as tmp:
