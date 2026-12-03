@@ -96,7 +96,7 @@ function buildScene(result) {
     const ea = pick(first.a), eb = pick(first.b);
     if (ea && eb) order = [ea, eb];
   }
-  return { A, B, aligned, offset, pairs, first, order, events: result.events, residual: result.alignment.residual, reason: result.alignment.reason };
+  return { A, B, aligned, offset, pairs, first, order, events: result.events, residual: result.alignment.residual, reason: result.alignment.reason, review: result.alignment.review?.text };
 }
 const timeAt = (scene, e, p) => (e.camera === scene.B ? e.recorded + scene.offset * p : e.recorded);
 
@@ -479,7 +479,7 @@ function setProof(scene) {
   pick.replaceChildren();
   const has = !!scene?.pairs.length;
   $("theatre").hidden = !has;
-  $("proof-note").textContent = has ? "" : (scene?.reason ?? "No matched crossings in this archive.");
+  $("proof-note").textContent = has ? "" : ([scene?.reason, scene?.review].filter(Boolean).join(" ") || "No matched crossings in this archive.");
   if (!has) { proof.pair = null; proof.a.pause(); proof.b.pause(); return; }
   scene.pairs.forEach((pair, i) => {
     const button = node("button");
@@ -511,6 +511,10 @@ function choosePair(i) {
   $("proof-dvr-b").textContent = "recorder " + clockTime(b.recorded);
   $("match-delta").textContent = "±" + Math.round(residual * 1000) + " ms";
   $("proof-note").textContent = "Camera " + a.camera + ": " + a.clip + " at " + a.clip_seconds.toFixed(1) + " s · Camera " + b.camera + ": " + b.clip + " at " + b.clip_seconds.toFixed(1) + " s · " + (state.current.provenance ?? "");
+  if (state.result?.alignment.method === "floor_trajectories") {
+    const shifts = state.result.alignment.track_offsets.map(value => signed(value, 3) + " s");
+    $("proof-note").textContent += " · The two tracked paths gave " + shifts.join(" and ") + ".";
+  }
 }
 function placeMark(mark, video, e) {
   const info = clipInfo(e.clip);
@@ -779,7 +783,7 @@ async function runCase(shift = 0, quiet = false) {
     if (!quiet || shift) state.clock = result.alignment.status === "aligned" ? "aligned" : "raw";
     notice(result.alignment.status === "aligned"
       ? "Indexed " + result.events.length + " crossings from " + result.clips.length + " clips in " + result.elapsed + " s" + (shift ? ". Recovered offset " + signed(result.alignment.offset) + " s." : ".")
-      : (result.alignment.reason ?? "Unresolved.") + (result.time_basis === "relative"
+      : [result.alignment.reason ?? "Unresolved.", result.alignment.review?.text].filter(Boolean).join(" ") + (result.time_basis === "relative"
         ? " Each clip’s original timeline is still available."
         : " Recorder times remain available."), result.alignment.status !== "aligned");
   } catch (error) {

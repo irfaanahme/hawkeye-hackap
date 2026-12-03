@@ -94,7 +94,9 @@ if __name__ == "__main__":
     parser.add_argument("--replay", action="store_true")
     args = parser.parse_args()
     if args.replay:
-        records = {p.parent.name: json.loads(p.read_text()) for p in args.work.glob("*/events.json")}
+        # These archives contain both ordinary lab lines and projected floor lines.
+        records = {p.parent.name: [{**e, "projective_position": e["zone"].startswith("Floor ")}
+                                   for e in json.loads(p.read_text())] for p in args.work.glob("*/events.json")}
     else:
         records = extract(args.root, args.work, args.weights.resolve())
     rows = evaluate(records)

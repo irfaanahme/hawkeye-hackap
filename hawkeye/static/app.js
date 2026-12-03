@@ -421,7 +421,7 @@ async function runCase(shift = 0, startWithRecorderTimes = false) {
       const message = "Reconstructed " + result.events.length + " observations from " + result.clips.length + " clips in " + result.elapsed + " s.";
       notice(message);
     } else {
-      notice(result.alignment.reason + " The recorder times remain available for review.", true);
+      notice([result.alignment.reason, result.alignment.review?.text].filter(Boolean).join(" "), true);
     }
   } catch (error) {
     if (state.current === current) notice(error.message, true);

@@ -11,6 +11,14 @@ import cv2
 import numpy as np
 
 
+def mark_floor_positions(events, gates):
+    # A name alone cannot tell whether a line position was perspective-corrected.
+    calibrated = {g["zone"] for g in gates if g.get("ordered_endpoints") and "end_weight_ratio" in g}
+    for event in events:
+        if event["zone"] in calibrated and event.get("position") is not None:
+            event["projective_position"] = True
+
+
 @dataclass
 class Gate:
     zone: str
@@ -239,6 +247,7 @@ def process_clip(directory, camera, clip, clip_index, detector, evidence_dir, we
                     })
         if n == 0:
             raise ValueError(f"No readable frames in {source.name}")
+        mark_floor_positions(events, camera["gates"])
         return events, {"camera": camera["id"], "clip": clip["file"], "fps": round(fps, 2),
                         "frames": n, "width": width, "height": height,
                         "duration": round(previous_t + 1 / fps, 3), "recorded_start": start}

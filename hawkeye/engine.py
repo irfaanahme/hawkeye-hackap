@@ -17,10 +17,11 @@ from time import monotonic
 from uuid import uuid4
 
 from .archive import digest, intervals, stamp
-from .vision import process_clip
+from .vision import mark_floor_positions, process_clip
 from .dvr import recorder_start
 
-ALIGNMENT_VERSION = 3
+ALIGNMENT_VERSION = 4
+FLOOR_LINE = re.compile(r"Floor [XY][1-4]\Z")
 IDENTIFIER = re.compile(r"[a-zA-Z0-9_-]+\Z")
 
 
@@ -114,12 +115,42 @@ def reconcile(events, reference_id, target_id, max_offset=900, tolerance=0.55, c
     result["validation_camera"] = first
     if reverse and result["offset"] is not None:
         result["offset"] = -result["offset"]
-        result["window_offsets"] = [-v for v in result["window_offsets"]]
+        for field in ("window_offsets", "track_offsets"):
+            if field in result:
+                result[field] = [-v for v in result[field]]
         for anchor in result["anchors"]:
             anchor["reference"], anchor["target"] = anchor["target"], anchor["reference"]
         times = {e["id"]: e["recorded"] for e in events}
         result["anchors"].sort(key=lambda a: times[a["reference"]])
+    if result["offset"] is None:
+        result["review"] = _review_guidance(events, reference_id, target_id)
     return result
+
+
+def _review_guidance(events, camera_a, camera_b):
+    counts, tracks = {}, {}
+    lines = []
+    keys = []
+    for camera in (camera_a, camera_b):
+        shared = [e for e in events if e["camera"] == camera and e["shared"]]
+        counts[camera] = len(shared)
+        tracks[camera] = len({e["track"] for e in shared if e.get("track") is not None})
+        lines.append({e["zone"] for e in shared})
+        keys.append({(e["zone"], e["event"]) for e in shared})
+    common = len(lines[0] & lines[1])
+    if min(counts.values()) < 4:
+        tip = "Use a longer overlapping section where people cross the marked area in both views."
+    elif not keys[0] & keys[1]:
+        tip = "Check that the marked area and the direction across each line correspond in both views."
+    elif min(tracks.values()) == 1 and common >= 2:
+        tip = "Only one local track contributed crossings in at least one view. Extend the overlap to include another distinct traversal."
+    elif common == 1:
+        tip = "If both cameras see a flat floor, mark the same four landmarks around the activity in perimeter order."
+    else:
+        tip = "Verify the landmarks in both views and try a longer shared interval with people taking different paths."
+    summary = " and ".join(f"{count} crossing observations in camera {camera}" for camera, count in counts.items())
+    return {"shared_crossings": counts, "observed_tracks": tracks, "common_lines": common, "advice": tip,
+            "text": f"The marked area produced {summary}. {tip}"}
 
 
 def _positions_conflict(anchors, events):
@@ -127,10 +158,26 @@ def _positions_conflict(anchors, events):
     # order of points along it when both views use the same first endpoint.
     lookup = {e["id"]: e for e in events}
     by_zone = defaultdict(list)
+    floor_paths = defaultdict(list)
     for anchor in anchors:
         a, b = lookup[anchor["reference"]], lookup[anchor["target"]]
         if a.get("position") is not None and b.get("position") is not None:
             by_zone[a["zone"]].append((a["position"], b["position"]))
+            if (FLOOR_LINE.fullmatch(a["zone"]) and a.get("projective_position") and b.get("projective_position")
+                    and a.get("track") and b.get("track")):
+                floor_paths[a["track"], b["track"]].append((a["zone"], abs(a["position"] - b["position"])))
+    # On a projectively calibrated floor the position is comparable directly.
+    # Two opposite sides of a walkway can generate identical sequences of times.
+    conflicting_paths = 0
+    bad_positions = total_positions = 0
+    for path in floor_paths.values():
+        conflicting = {line for line, gap in path if gap >= .30}
+        if len(conflicting) >= 2 and median(gap for _, gap in path) >= .30:
+            conflicting_paths += 1
+        bad_positions += sum(gap >= .30 for _, gap in path)
+        total_positions += len(path)
+    if conflicting_paths >= 2 and 3 * bad_positions >= 2 * total_positions:
+        return True
     agree = disagree = 0
     for locations in by_zone.values():
         if len(locations) > 32:
@@ -146,7 +193,7 @@ def _positions_conflict(anchors, events):
 
 
 def _reconcile(events, reference_id, target_id, max_offset, tolerance):
-    """Estimate a fixed relative clock shift; require agreement in two independent reference windows."""
+    """Estimate a fixed relative clock shift using time windows or calibrated tracks."""
     reference = sorted((e for e in events if e["camera"] == reference_id and e["shared"]),
                        key=lambda e: (e["recorded"], e["id"]))
     target = [e for e in events if e["camera"] == target_id and e["shared"]]
@@ -165,19 +212,90 @@ def _reconcile(events, reference_id, target_id, max_offset, tolerance):
     positioned_a = [e for e in reference if e.get("position") is not None]
     positioned_b = [e for e in target if e.get("position") is not None]
     if min(len(positioned_a), len(positioned_b)) >= 4:
-        spatial = _solve(positioned_a, positioned_b, max_offset, tolerance, spatial=True)
+        index = _target_index(positioned_b)
+        scores = _rank_offsets(positioned_a, index, max_offset, tolerance, spatial=True)
+        spatial = _solve(positioned_a, positioned_b, max_offset, tolerance, spatial=True, scores=scores)
         if spatial["offset"] is not None and not _positions_conflict(spatial["anchors"], positioned_a + positioned_b):
             spatial["method"] = "crossing_times_and_positions"
             return spatial
+        if all(sum(bool(e.get("projective_position")) for e in view) >= 8
+               for view in (positioned_a, positioned_b)):
+            paths = _trajectory_solution(scores, max_offset, tolerance)
+            if paths is not None:
+                return paths
     return solution
 
 
-def _solve(reference, target, max_offset, tolerance, spatial):
+def _distinct_routes(first, second):
+    # Trackers can give one pedestrian a second ID after an occlusion. Require
+    # different crossing locations on a common floor line in both views.
+    return any(a["zone"] == c["zone"] and
+               (a["position"] - c["position"]) * (b["position"] - d["position"]) > 0 and
+               min(abs(a["position"] - c["position"]), abs(b["position"] - d["position"])) >= .25
+               for _, a, b in first for _, c, d in second)
+
+
+def _trajectory_solution(scores, max_offset, tolerance):
+    """Cross-check an offset using two spatially distinguishable multigate track pairs."""
+    best = None
+    low, high = math.inf, -math.inf
+    for count, _, _, pairs in scores:
+        if count < 8:
+            break
+        tracks = defaultdict(list)
+        for error, a, b in pairs:
+            if (a.get("projective_position") and b.get("projective_position") and a.get("track") and
+                    b.get("track") and FLOOR_LINE.fullmatch(a["zone"]) and
+                    error <= min(.45, tolerance) and abs(a["position"] - b["position"]) <= .12):
+                tracks[a["track"], b["track"]].append((error, a, b))
+        paths = []
+        for key, path in tracks.items():
+            times = [a["recorded"] for _, a, _ in path]
+            if len({a["zone"] for _, a, _ in path}) >= 3 and max(times) - min(times) >= 1:
+                shift = median(a["recorded"] - b["recorded"] for _, a, b in path)
+                paths.append((key, path, shift))
+        for (ids, first, left), (others, second, right) in combinations(paths, 2):
+            if ids[0] == others[0] or ids[1] == others[1] or abs(left - right) > min(.30, tolerance):
+                continue
+            joined = sorted(first + second, key=lambda pair: (pair[1]["recorded"], pair[1]["id"]))
+            if len(joined) < 8 or joined[-1][1]["recorded"] - joined[0][1]["recorded"] < 6:
+                continue
+            if not _distinct_routes(first, second):
+                continue
+            # Each path must also predict every selected crossing on the other.
+            if any(abs(a["recorded"] - b["recorded"] - prediction) > tolerance
+                   for path, prediction in ((first, right), (second, left)) for _, a, b in path):
+                continue
+            shift = median(a["recorded"] - b["recorded"] for _, a, b in joined)
+            if abs(shift) > max_offset:
+                continue
+            low, high = min(low, shift), max(high, shift)
+            if high - low > tolerance:
+                return None
+            errors = [abs(a["recorded"] - b["recorded"] - shift) for _, a, b in joined]
+            rank = (-len(joined), median(errors), abs(shift), shift)
+            if best is None or rank < best[0]:
+                best = (rank, shift, joined, errors, [left, right])
+    if best is None:
+        return None
+    rank, shift, joined, errors, estimates = best
+    runner = max((row[0] for row in scores if abs(row[2] - shift) > 2 * tolerance), default=0)
+    if runner >= .75 * len(joined):
+        return None
+    anchors = [{"reference": a["id"], "target": b["id"], "residual": round(error, 3)}
+               for (_, a, b), error in zip(joined, errors)]
+    return {"status": "aligned", "offset": round(shift, 3), "anchors": anchors,
+            "residual": round(rank[1], 3), "runner_up": runner,
+            "track_offsets": [round(value, 3) for value in estimates], "method": "floor_trajectories"}
+
+
+def _solve(reference, target, max_offset, tolerance, spatial, scores=None):
     def unresolved(reason, runner=None):
         return {"status": "unresolved", "offset": None, "anchors": [], "runner_up": runner, "reason": reason}
 
     index = _target_index(target)
-    scores = _rank_offsets(reference, index, max_offset, tolerance, spatial)
+    if scores is None:
+        scores = _rank_offsets(reference, index, max_offset, tolerance, spatial)
     if not scores or scores[0][0] < 4:
         return unresolved("Too few crossings support one fixed correction.")
     support, residual, offset, pairs = scores[0]
@@ -461,6 +579,7 @@ def _reconstruct(manifest_path, case, directory, offset_bound, extra_target_shif
                                              case.get("weights", "yolo11n.pt"))
             else:
                 found, source = cached
+                mark_floor_positions(found, camera["gates"])
             source["reused_from_run"] = previous["run"] if cached else None
             if stamp(path) != original:
                 raise ValueError(f"{path.name} changed during indexing. Retry with a stable recording.")
@@ -519,4 +638,5 @@ def latest_run(data_root, case):
     except (OSError, ValueError, KeyError, TypeError) as error:
         logging.getLogger(__name__).warning("Archive %s needs re-indexing: %s", case, error)
         return None
-    return result if result.get("alignment_version") == ALIGNMENT_VERSION else None
+    # Version 3 used the same event schema and remains valid as a historical run.
+    return result if result.get("alignment_version") in (3, ALIGNMENT_VERSION) else None

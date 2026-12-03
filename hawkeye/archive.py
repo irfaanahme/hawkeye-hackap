@@ -92,9 +92,15 @@ def report_html(result, events):
              f"<h1>{escape(result['title'])}</h1><p>{escape(status)}</p>",
              f"<p>{len(events)} camera observations · {len(align['anchors'])} matched crossings · Run {escape(result['run'])}</p>",
              '<p><a href="timeline.csv">Timeline CSV</a> · <a href="result.json">Run data and source checksums</a></p>']
+    if offset is None and align.get("review"):
+        lines.append(f"<p>{escape(align['review']['text'])}</p>")
     if relative:
         lines.append("<p>Time zero is the first frame of each source clip. Aligned times use the first frame of Camera A.</p>")
-    if offset is not None:
+    if align.get("method") == "floor_trajectories":
+        shifts = " and ".join(f"{v:+.3f} s" for v in align["track_offsets"])
+        lines.append(f"<p>Two different paths across the calibrated floor gave corrections of {shifts}. "
+                     "Each path predicted the crossing times on the other. The paired images below show the evidence.</p>")
+    elif offset is not None:
         methods = {"crossing_times": "crossing times and directions",
                    "crossing_times_and_positions": "crossing times, directions and positions on the marked lines"}
         method = methods.get(align.get("method"), "crossing times")

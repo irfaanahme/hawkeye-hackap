@@ -60,7 +60,7 @@ The core demo works with the included simulator and local query fallbacks. For b
 | Service entrance, simulated | **46/95 → 95/95** eligible cross-camera pairs in order. **15 ms** error against the injected +47 s shift. |
 | Fragmented annex, simulated | **63/127 → 127/127** eligible pairs in order. **38 ms** clock error. |
 | EPFL recorded footage | **33–83 ms** clock error on three calibrated camera pairs with injected shifts. |
-| Disjoint recorded footage | **4/4** pairs left unresolved. |
+| Calibrated terrace footage, six previously scored overlapping windows | **5/6** correct with the two-path check, up from **4/6**. All **66** disjoint pairings stayed unresolved. |
 
 The prototype handles two fixed views and a constant clock offset. Reconstruction depends on having enough shared activity. Camera A provides relative chronology, and civil time requires an independent reference clock. See the [validation report](validation/RESULTS.md) for test conditions, thresholds and failure cases.
 
@@ -80,6 +80,8 @@ Use `.venv\Scripts\python.exe` for the equivalent commands on Windows. The synth
 2. Use the preview sliders to find a clear frame. Mark the same four landmarks on one flat ground patch in both views, starting at the same landmark and following the perimeter in the same order. A single shared crossing line is also available.
 3. If you know the recorder times, enter the clock shown at the first frame of each clip. Otherwise use **Start each clip at zero** to reconstruct times relative to Camera A’s first frame.
 4. Select **Save and analyze**. Choose a matched crossing to compare source frames, or download the paired replay. HawkEye reports **Unresolved** and keeps the source events available if it cannot verify a correction.
+
+An unresolved run shows how many crossings each camera observed and suggests what to check. When available, use overlapping footage that shows several people taking different paths through the marked area. Previously saved results retain their original evidence. Analyze the case again to apply the revised solver.
 
 The clips are copied into the local data folder and remain on the machine. The solver searches a constant correction of up to ±15 minutes. [Install YOLO11n and ByteTrack before going offline](portable/SETUP.md#person-detection-for-original-footage) to use person detection. Fixed-view motion is available with the core installation and works best against a clear background.
 
@@ -107,6 +109,8 @@ The prototype covers two fixed views with enough identifiable shared crossings t
 ## Four-corner calibration
 
 If both cameras see the same flat patch of ground, select four fixed landmarks that surround the activity, such as corners of paving stones. Click the same four physical points in perimeter order in each camera, starting at the same landmark. HawkEye projects eight corresponding crossing lines inside that patch. A tilted camera view is supported. Keep the points on one plane and the cameras stationary. With line calibration, pick the same physical first endpoint in both images so position measurements correspond.
+
+If the timing checks are inconclusive, HawkEye can compare two distinct tracked paths across the projected lines. It requires at least three different lines on each path, eight paired crossings in total, and agreement between the two clock estimates. Each path must predict the crossings on the other. The downloadable evidence report includes both estimates and the source frames.
 
 ```sh
 .venv/bin/python -m hawkeye import-pair A.mov B.mp4 --start-a 18:00:00 --start-b 17:59:13 --floor --title "Courtyard"
