@@ -51,6 +51,8 @@ Open the local URL printed in the terminal and keep the terminal open. The first
 | **Inspect evidence** | The SQLite index keeps the original and reconciled times, camera IDs, observed tracks, and source-frame coordinates. | [Evidence export](hawkeye/archive.py) |
 | **Ask the archive** | Optional local Llama 3.2 3B translates supported questions into filters. The app answers from indexed records and cites the frames. | [Query engine](hawkeye/query.py) |
 
+For uploaded footage in person-detection mode, YOLO11n detects people in individual frames. ByteTrack links detections across frames within each camera clip. The clock solver compares calibrated crossing times, directions and positions between cameras and can abstain when competing offsets fit. The optional local Llama 3.2 3B maps supported natural-language questions to filters over the evidence index. The reported offset comes from the measured crossings.
+
 The core demo works with the included simulator and local query fallbacks. For broader supported questions, install Ollama and run `ollama pull llama3.2:3b` once before taking the app offline. The [setup guide](portable/SETUP.md#person-detection-for-original-footage) covers the optional YOLO dependencies.
 
 ## Validation
@@ -80,6 +82,8 @@ Use `.venv\Scripts\python.exe` for the equivalent commands on Windows. The synth
 2. Use the preview sliders to find a clear frame. Mark the same four landmarks on one flat ground patch in both views, starting at the same landmark and following the perimeter in the same order. A single shared crossing line is also available.
 3. If you know the recorder times, enter the clock shown at the first frame of each clip. Otherwise use **Start each clip at zero** to reconstruct times relative to Camera A’s first frame.
 4. Select **Save and analyze**. Choose a matched crossing to compare source frames, or download the paired replay. HawkEye reports **Unresolved** and keeps the source events available if it cannot verify a correction.
+
+Each upload displays its source resolution, nominal frame rate and estimated duration. A local OpenCV check samples the opening, middle and final frames for darkness, excessive brightness and low contrast. The messages help you choose footage and place landmarks. They are advisory and apply to the sampled frames. A clear image can still have little shared activity.
 
 An unresolved run shows how many crossings each camera observed and suggests what to check. When available, use overlapping footage that shows several people taking different paths through the marked area. Previously saved results retain their original evidence. Analyze the case again to apply the revised solver.
 

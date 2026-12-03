@@ -3,16 +3,47 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
+import cv2
 import numpy as np
 
 from hawkeye.archive import clock
 from hawkeye.engine import find_cases, latest_run
-from hawkeye.footage_import import recorder_start, register_upload, upload_name
+from hawkeye.footage_import import recorder_start, register_upload, upload_name, video_preview
 from hawkeye.import_pair import gate, import_pair
 from hawkeye.research import read_ground_calibration
 
 
 class CameraSetupTests(unittest.TestCase):
+    def test_upload_visibility_and_source_dimensions(self):
+        gradient = np.tile(np.arange(160, dtype=np.uint8), (120, 1)) + 40
+        with TemporaryDirectory() as tmp:
+            for label, planes, expected in (
+                ("dark", [0, 0, gradient], "dark"),
+                ("bright", [245, 245, gradient], "bright"),
+                ("low-contrast", [120, 120, 120], "low contrast"),
+                ("mixed", [0, gradient, gradient], None),
+            ):
+                with self.subTest(label=label):
+                    path = Path(tmp) / (label + ".avi")
+                    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), 5, (160, 120))
+                    try:
+                        for value in planes:
+                            gray = np.broadcast_to(value, (120, 160)).astype(np.uint8)
+                            writer.write(cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR))
+                    finally:
+                        writer.release()
+                    info, jpeg = video_preview(path, inspect_visibility=True)
+                    self.assertEqual((info["width"], info["height"], info["fps"]), (160, 120, 5))
+                    self.assertEqual(info["visibility"]["sampled_frames"], 3)
+                    warnings = info["visibility"]["warnings"]
+                    if expected:
+                        self.assertIn(expected, warnings[0])
+                    else:
+                        self.assertEqual(warnings, [])
+                    preview = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_GRAYSCALE)
+                    self.assertAlmostEqual(float(preview.mean()), float(np.mean(planes[0])), delta=2)
+                    self.assertNotIn("visibility", video_preview(path, at=.2)[0])
+
     def test_uploaded_clips_can_be_calibrated_without_recorder_times(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

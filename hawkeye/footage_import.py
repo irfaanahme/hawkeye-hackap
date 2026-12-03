@@ -11,6 +11,7 @@ from time import time as now
 from uuid import uuid4
 
 import cv2
+import numpy as np
 
 from .calibration import floor_grid
 from .engine import read_case, write_json
@@ -51,7 +52,39 @@ def prune_uploads(staging):
             continue
 
 
-def video_preview(path, at=0):
+def visibility_check(reader, first, frames):
+    """Describe sampled visibility without predicting alignment success."""
+    positions = sorted({0, frames // 2, frames - 1})
+    samples = []
+    for index in positions:
+        if index == 0:
+            frame = first
+        else:
+            if not reader.set(cv2.CAP_PROP_POS_FRAMES, index):
+                continue
+            ok, frame = reader.read()
+            if not ok:
+                continue
+        height, width = frame.shape[:2]
+        scale = min(1, 256 / max(height, width))
+        small = cv2.resize(frame, (max(1, round(width * scale)), max(1, round(height * scale))),
+                           interpolation=cv2.INTER_AREA)
+        low, high = np.percentile(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY), [10, 90])
+        samples.append((low, high))
+    warnings = []
+    majority = len(samples) // 2 + 1
+    if sum(high < 45 for _, high in samples) >= majority:
+        warnings.append("Most sampled frames are dark. Check that people and floor landmarks are visible.")
+    elif sum(low > 215 for low, _ in samples) >= majority:
+        warnings.append("Most sampled frames are very bright. Check that people and floor landmarks are visible.")
+    elif sum(high - low < 35 for low, high in samples) >= majority:
+        warnings.append("Most sampled frames have low contrast. Check that people stand out from the background.")
+    if len(samples) < len(positions):
+        warnings.append("Some preview samples could not be read. Scrub through the clip before marking it.")
+    return {"sampled_frames": len(samples), "warnings": warnings}
+
+
+def video_preview(path, at=0, *, inspect_visibility=False):
     reader = cv2.VideoCapture(str(path))
     try:
         fps = reader.get(cv2.CAP_PROP_FPS)
@@ -65,6 +98,10 @@ def video_preview(path, at=0):
         if not ok:
             raise ValueError("This frame could not be decoded. Try another preview time or a different clip.")
         height, width = image.shape[:2]
+        info = {"duration": round(frames / fps, 3), "last_frame_at": (frames - 1) / fps,
+                "width": width, "height": height, "fps": round(fps, 3)}
+        if inspect_visibility:
+            info["visibility"] = visibility_check(reader, image, frames)
         scale = min(1, 1000 / max(height, width))
         if scale < 1:
             image = cv2.resize(image, (max(1, round(width * scale)), max(1, round(height * scale))),
@@ -72,7 +109,7 @@ def video_preview(path, at=0):
         ok, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 88])
         if not ok:
             raise ValueError("The preview frame could not be encoded.")
-        return {"duration": round(frames / fps, 3), "last_frame_at": (frames - 1) / fps}, encoded.tobytes()
+        return info, encoded.tobytes()
     finally:
         reader.release()
 

@@ -163,7 +163,7 @@ def create_app(data_root):
                         stream.write(block)
                 if not size:
                     raise ValueError("The video file is empty.")
-                info, jpeg = await run_in_threadpool(video_preview, path)
+                info, jpeg = await run_in_threadpool(video_preview, path, inspect_visibility=True)
                 (folder / "preview.jpg").write_bytes(jpeg)
                 folder.rename(staging / token)
             return {"id": token, **info}

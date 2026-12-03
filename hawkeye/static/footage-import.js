@@ -101,7 +101,9 @@ export function bindFootageImport(request, send, onImport) {
       card.image.src = card.imageUrl;
       card.frameTime = time;
       card.preview.hidden = false;
-      card.clipStatus.textContent = card.clip.duration.toFixed(1) + " s · ready to mark";
+      const { width, height, fps, duration, visibility } = card.clip;
+      const details = [width + " × " + height + " px", fps + " nominal fps", duration.toFixed(1) + " s"];
+      card.clipStatus.textContent = [details.join(" · "), ...visibility.warnings].join("  ");
     } catch (error) {
       if (controller.signal.aborted) return;
       card.clipStatus.textContent = error.message;
