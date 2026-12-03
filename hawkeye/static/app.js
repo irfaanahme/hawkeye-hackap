@@ -164,7 +164,6 @@ function renderInstrument(animate) {
   const cover = $("title-scene");
   cover.hidden = state.current?.id !== "service-entrance" || !currentScene;
   if(!cover.hidden){
-    $("film-number").textContent=Math.round(Math.abs(currentScene.a.recorded-currentScene.b.recorded));
     $("slate-a").textContent=clockTime(currentScene.a.recorded,true);
     $("slate-b").textContent=clockTime(currentScene.b.recorded,true);
   }
@@ -557,7 +556,7 @@ function enterInstrument(){
   switchClock("raw");
   const art=$("title-scene").querySelector(".title-art");
   const start=art.getBoundingClientRect();
-  // Match the amber doorway in the title art to the live evidence lens.
+  // Match the camera lens in the title art to the live evidence lens.
   // The illustration dissolves before the clock starts moving.
   const effect=!reducedMotion.matches && start.bottom>0 && start.top<innerHeight;
   let overlay;
