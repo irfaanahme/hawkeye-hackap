@@ -8,30 +8,36 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Start the shipped Windows launcher and analyze a demo
+      - name: Install with the shipped Windows launcher
+        shell: cmd
+        run: call "Start HawkEye.cmd" --help < NUL
+      - name: Start the local server and analyze a demo
         shell: pwsh
         run: |
-          $server = Start-Process cmd.exe -ArgumentList '/d /c "Start HawkEye.cmd" --no-browser' -PassThru -RedirectStandardOutput launch.log -RedirectStandardError launch.err
+          $server = Start-Process cmd.exe -ArgumentList '/d /c call "Start HawkEye.cmd" --no-browser > launch.log 2> launch.err' -PassThru
           try {
-            $ready = $false
-            for ($i = 0; $i -lt 120; $i++) {
+            $deadline = (Get-Date).AddMinutes(2)
+            $url = $null
+            do {
               if ($server.HasExited) { throw "Launcher exited with $($server.ExitCode)" }
-              try {
-                $cases = Invoke-RestMethod 'http://127.0.0.1:8765/api/cases' -TimeoutSec 2
-                if ($cases.id -contains 'service-entrance') { $ready = $true; break }
-              } catch {}
-              Start-Sleep 2
-            }
-            if (!$ready) { throw 'Local server did not start' }
-            $case = 'http://127.0.0.1:8765/api/cases/service-entrance'
-            $result = Invoke-RestMethod "$case/analyze" -Method Post -ContentType application/json -Body '{}'
+              if (Test-Path launch.log) {
+                $match = Select-String -Path launch.log -Pattern 'HawkEye is at (http://127\.0\.0\.1:\d+)' | Select-Object -First 1
+                if ($match) { $url = $match.Matches[0].Groups[1].Value; break }
+              }
+              Start-Sleep 1
+            } until ((Get-Date) -gt $deadline)
+            if (!$url) { throw 'Launcher did not report its local URL' }
+            $cases = Invoke-RestMethod "$url/api/cases" -TimeoutSec 5 -MaximumRetryCount 3 -RetryIntervalSec 1
+            if ($cases.id -notcontains 'service-entrance') { throw 'Bundled case missing' }
+            $case = "$url/api/cases/service-entrance"
+            $result = Invoke-RestMethod "$case/analyze" -Method Post -ContentType application/json -Body '{}' -TimeoutSec 90
             if ([math]::Abs($result.alignment.offset - 47) -gt 0.55) { throw 'Incorrect demo clock offset' }
-            Invoke-WebRequest "$case/report" -OutFile evidence.zip
-            Invoke-WebRequest "$case/replay" -OutFile replay.mp4
+            Invoke-WebRequest "$case/report" -OutFile evidence.zip -TimeoutSec 30
+            Invoke-WebRequest "$case/replay" -OutFile replay.mp4 -TimeoutSec 60
             if ((Get-Item replay.mp4).Length -lt 1000) { throw 'Replay missing' }
           } finally {
             if (!$server.HasExited) { taskkill /PID $server.Id /T /F | Out-Null }
-            Get-Content launch.log, launch.err
+            Get-Content launch.log, launch.err -ErrorAction SilentlyContinue
           }
       - name: Run the test suite
         run: .venv\Scripts\python.exe -m unittest discover -s tests
