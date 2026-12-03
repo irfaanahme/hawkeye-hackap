@@ -1,4 +1,4 @@
-![Two fixed video cameras with clock hands inside the front lens](docs/media/hawkeye-banner.webp)
+![A CCTV camera beside a separate analog clock](docs/media/hawkeye-banner.webp)
 
 # HawkEye
 

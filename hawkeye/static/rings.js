@@ -1,6 +1,6 @@
 // Hero graphic: two recorder clocks drawn in a WebGL fragment shader (no libraries, works offline).
 // Outer solid ring = camera A. Inner dashed ring = camera B, behind by the measured offset.
-// The real CCTV from both cameras plays inside the dial.
+// Both CCTV feeds play inside a separate camera to the right of the dial.
 // On load the clocks lock by themselves; afterwards scrolling, or dragging B's hand, locks them.
 const canvas = document.getElementById("rings");
 const hero = document.getElementById("top");
@@ -92,27 +92,36 @@ void main(){
   col += uAcc * halo(r, 1.3) * (0.035 + 0.05 * locked);
   col += vec3(0.6, 0.7, 0.8) * halo(r - 1.0, 0.35) * 0.012;
 
-  // Camera housing around the shared lens: rear shell, silver bevel and protective hood.
-  float rear = roundedCase(p - vec2(0.25, 0.12), vec2(1.25, 1.11), 0.19);
-  float front = roundedCase(p, vec2(1.17, 1.07), 0.18);
-  float hood = roundedCase(p - vec2(0.1, 1.045), vec2(1.25, 0.11), 0.055);
-  float outsideLens = smoothstep(0.86, 1.12, r);
-  vec3 housing = vec3(0.075, 0.083, 0.105) * (1.0 - smoothstep(-px, px, rear));
-  housing += vec3(0.22, 0.24, 0.28) * line(front, max(px, 0.006));
-  housing += vec3(0.12, 0.13, 0.16) * (1.0 - smoothstep(-px, px, hood));
-  housing += vec3(0.25, 0.26, 0.31) * line(hood, max(px, 0.005));
-  col += housing * outsideLens;
+  // The separate camera has a silver bezel, protective hood and mounting foot.
+  vec2 camera = p - vec2(1.90, 0.0);
+  float rear = roundedCase(camera - vec2(0.15, 0.08), vec2(0.58, 0.4), 0.11);
+  float front = roundedCase(camera, vec2(0.59, 0.41), 0.095);
+  float hood = roundedCase(camera - vec2(0.045, 0.42), vec2(0.65, 0.057), 0.043);
+  float foot = min(roundedCase(camera + vec2(0.0, 0.54), vec2(0.09, 0.16), 0.046),
+                   roundedCase(camera + vec2(0.0, 0.70), vec2(0.27, 0.045), 0.035));
+  float edge = max(px, 0.004);
+  vec3 housing = vec3(0.08, 0.09, 0.12) * (1.0 - smoothstep(-px, px, rear));
+  housing += vec3(0.105, 0.115, 0.14) * (1.0 - smoothstep(-px, px, front));
+  housing += vec3(0.32, 0.34, 0.38) * line(front, edge);
+  housing += vec3(0.23, 0.25, 0.29) * line(hood, edge);
+  housing += vec3(0.13, 0.14, 0.17) * (1.0 - smoothstep(-px, px, foot));
+  housing += vec3(0.20, 0.22, 0.26) * line(foot, edge);
+  col += housing;
 
   // Radar sweep trailing camera A's second hand.
   float trail = mod(angA - a, TAU);
   float sweep = exp(-trail * 3.2) * smoothstep(1.0, 0.94, r) * smoothstep(0.0, 0.25, r);
   col += (vec3(1.0) * 0.065 + uAcc * 0.05 * locked) * sweep;
 
-  // The lens: both cameras' real footage, split down the middle, in black and white.
-  float lensR = 0.585;
-  float lens = smoothstep(lensR, lensR - 0.012, r);
+  // Both feeds share the camera lens. The recorder hands stay on the adjacent clock.
+  float lensR = 0.295;
+  float cameraR = length(camera);
+  float lens = 1.0 - smoothstep(lensR - 0.014, lensR, cameraR);
+  col += vec3(0.32, 0.35, 0.39) * line(cameraR - 0.34, edge * 1.8);
+  col += vec3(0.12, 0.14, 0.21) * halo(cameraR - 0.31, 0.019);
+  col = mix(col, vec3(0.022, 0.025, 0.044), lens * 0.97);
   if (uVid > 0.5 && lens > 0.0) {
-    vec2 q = p / lensR;
+    vec2 q = camera / lensR;
     q *= 1.0 + 0.09 * dot(q, q);
     vec2 uv = vec2(0.5 + q.x * 0.5 * 0.5625 * 1.15, 0.5 + q.y * 0.5 * 1.0);
     vec3 ca = texture2D(uTexA, uv).rgb;
@@ -299,12 +308,6 @@ function start() {
     }
     const where = scene.title ? scene.title.toUpperCase() + "  ·  " : "";
     ringText(ca, "CAMERA A  ·  REFERENCE CLOCK  ·  " + where + "RECORDER 01  ·  ", 1.225, Math.round(0.028 * K), .34);
-    // Reticle round the lens
-    ca.strokeStyle = "rgba(255,255,255,.42)"; ca.lineWidth = 2.5;
-    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const x = sx * 0.37 * K, y = sy * 0.37 * K, l = 0.06 * K;
-      ca.beginPath(); ca.moveTo(x, y - sy * l); ca.lineTo(x, y); ca.lineTo(x - sx * l, y); ca.stroke();
-    }
     ca.font = "500 " + Math.round(0.03 * K) + "px 'Geist Mono', Menlo, monospace";
     ca.fillStyle = "rgba(255,255,255,.7)"; ca.fillText("A", -0.47 * K, 0);
     ca.fillStyle = "rgba(255,255,255,.42)"; ca.fillText("B", 0.47 * K, 0);
@@ -352,9 +355,9 @@ function start() {
     canvas.width = view.w; canvas.height = view.h;
     gl.viewport(0, 0, view.w, view.h);
     const narrow = rect.width < 760;
-    view.cx = narrow ? view.w * 0.5 : view.w * 0.7;
+    view.cx = narrow ? view.w * 0.33 : view.w * 0.64;
     view.cy = narrow ? view.h * 0.745 : view.h * 0.5;
-    view.rad = narrow ? Math.min(view.w * 0.34, view.h * 0.155) : Math.min(view.h * 0.33, view.w * 0.24);
+    view.rad = narrow ? Math.min(view.w * 0.21, view.h * 0.15) : Math.min(view.h * 0.26, view.w * 0.122);
     // CSS position of the dial, for the hint and the toast
     const cssX = view.cx / view.dpr, cssY = (view.h - view.cy) / view.dpr, cssR = view.rad / view.dpr;
     pin.style.setProperty("--dial-x", cssX + "px");
