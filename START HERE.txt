@@ -1,0 +1,16 @@
+HAWKEYE | HACKAP CAMPUS VISION AI
+================================
+Problem 7: Incident Timeline Reconstruction from Disjoint DVRs
+
+Open README.md for the demo walkthrough and source architecture.
+
+1. Extract the source ZIP or clone the repository to a writable folder.
+2. Start HawkEye from that folder.
+   Windows: double-click Start HawkEye.cmd.
+   macOS or Linux: run bash "Start HawkEye.command".
+3. Follow the URL printed in the terminal and leave that terminal open.
+   The first run installs dependencies and generates the synthetic examples.
+   Later runs of those examples work offline.
+
+For manual setup, optional models, original footage, and calibration,
+see portable/SETUP.md and README.md.

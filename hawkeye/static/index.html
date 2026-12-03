@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#05060a">
+  <title>HawkEye — Two clocks, one timeline</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2305060a'/%3E%3Cpath d='M4 16c4-6 8-8 12-8s8 2 12 8c-4 6-8 8-12 8s-8-2-12-8z' fill='none' stroke='%233de4ff' stroke-width='2.4'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23ff8a3d'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/hawkeye.css">
+  <link rel="preload" href="/static/fonts/InstrumentSerif-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <script type="module" src="/static/hawkeye.js"></script>
+  <script type="module" src="/static/rings.js"></script>
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+  <div class="guides" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="follower" id="follower" aria-hidden="true"><span id="follower-label"></span></div>
+  <!-- Liquid-glass refraction: bends whatever sits behind a glass element (Chromium only; others get plain frosted glass). -->
+  <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <filter id="liquid" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="7" result="noise"/>
+      <feGaussianBlur in="noise" stdDeviation="2" result="soft"/>
+      <feDisplacementMap in="SourceGraphic" in2="soft" scale="38" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </svg>
+
+  <div class="curtain" id="curtain" aria-hidden="true">
+    <div class="curtain-inner">
+      <span class="curtain-brand">HawkEye</span>
+      <span class="curtain-clocks"><b class="a" id="curtain-a">00:00:00.000</b><b class="b" id="curtain-b">00:00:00.000</b></span>
+      <span class="curtain-status" id="curtain-status">Reading the archive</span>
+    </div>
+  </div>
+
+  <header class="nav" id="nav">
+    <a class="brand glass" href="#top" aria-label="HawkEye, back to top">
+      <svg viewBox="0 0 32 20" aria-hidden="true"><path d="M1 10c4.5-6 9.5-9 15-9s10.5 3 15 9c-4.5 6-9.5 9-15 9S5.5 16 1 10z"/><circle cx="16" cy="10" r="4.2"/></svg>
+      HawkEye
+    </a>
+    <nav class="chapters glass" aria-label="Chapters">
+      <a href="#footage" data-chapter="footage"><i>01</i>Footage</a>
+      <a href="#problem" data-chapter="problem"><i>02</i>Problem</a>
+      <a href="#reconstruct" data-chapter="reconstruct"><i>03</i>Reconstruct</a>
+      <a href="#proof" data-chapter="proof"><i>04</i>Proof</a>
+      <a href="#method" data-chapter="method"><i>05</i>Method</a>
+      <a href="#workspace" data-chapter="workspace"><i>06</i>Workspace</a>
+    </nav>
+    <div class="nav-end">
+      <span class="pill-offline glass" title="Video, detection and Llama all run on this laptop"><i></i>Offline</span>
+    </div>
+    <div class="nav-progress" aria-hidden="true"><i id="page-progress"></i></div>
+  </header>
+
+  <main>
+    <!-- 01 · Two live feeds, two clocks -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+     <div class="hero-pin">
+      <canvas id="rings" class="rings" aria-hidden="true"></canvas>
+      <div class="hero-copy">
+        <p class="badge reveal-up">HackAP Campus Vision AI · Problem 7</p>
+        <h1 class="display" id="hero-title">
+          <span class="line"><span>Two cameras.</span></span>
+          <span class="line"><span>One moment.</span></span>
+          <span class="line"><span><i class="acc"><span class="hero-gap" id="hero-gap">47</span> seconds</i> <span class="dim">apart.</span></span></span>
+        </h1>
+        <p class="lede reveal-up" id="hero-lede">Both cameras filmed the same person crossing the same doorway at the same instant. Their recorders disagree about when. HawkEye works out by how much.</p>
+        <div class="ctas reveal-up">
+          <a class="btn btn-primary" href="#reconstruct" id="hero-cta" data-cursor="Play">Watch the clocks lock<span class="btn-icon" aria-hidden="true">▶</span></a>
+          <a class="btn btn-ghost" href="#workspace">Open the workspace</a>
+        </div>
+      </div>
+      <p class="rings-hint" id="rings-hint"><i aria-hidden="true">↻</i>Drag the dashed hand to line up the clocks</p>
+      <div class="rings-toast" id="rings-toast" role="status" aria-live="polite"><b></b><span></span></div>
+      <div class="ticker reveal-up" aria-label="Test results">
+        <div class="ticker-track">
+          <span><b>33–83 ms</b> error on real EPFL footage</span><span><b>0 of 500</b> false alignments on unrelated pairs</span><span><b>4 of 4</b> non-overlapping pairs correctly refused</span><span><b>95 of 95</b> cross-camera pairs back in order</span><span><b>YOLO11n + ByteTrack</b> to find people</span><span><b>Llama 3.2 3B</b> on this laptop</span><span><b>Runs offline</b>, no cloud</span>
+          <span aria-hidden="true"><b>33–83 ms</b> error on real EPFL footage</span><span aria-hidden="true"><b>0 of 500</b> false alignments on unrelated pairs</span><span aria-hidden="true"><b>4 of 4</b> non-overlapping pairs correctly refused</span><span aria-hidden="true"><b>95 of 95</b> cross-camera pairs back in order</span><span aria-hidden="true"><b>YOLO11n + ByteTrack</b> to find people</span><span aria-hidden="true"><b>Llama 3.2 3B</b> on this laptop</span><span aria-hidden="true"><b>Runs offline</b>, no cloud</span>
+        </div>
+      </div>
+      <div class="hero-foot reveal-up" aria-hidden="true"><span>Scroll or drag to lock the clocks</span><i></i><span id="rings-state">Clocks 46.985 s apart</span></div>
+     </div>
+    </section>
+
+    <section class="feeds" data-num="01" id="footage" aria-labelledby="feeds-title">
+     <div class="section-head">
+       <p class="kicker"><i>01</i>The footage</p>
+       <h2 class="headline" id="feeds-title">Same doorway. <em>Two clocks.</em></h2>
+     </div>
+     <div class="hero-frame">
+      <div class="split" id="split">
+        <figure class="feed feed-a">
+          <video id="hero-a" muted playsinline loop preload="auto"></video>
+          <div class="feed-tint"></div>
+        </figure>
+        <figure class="feed feed-b" id="feed-b">
+          <video id="hero-b" muted playsinline loop preload="auto"></video>
+          <div class="feed-tint"></div>
+        </figure>
+        <div class="scanlines"></div>
+        <div class="vignette"></div>
+        <div class="seam" id="seam" aria-hidden="true"><span class="seam-knob glass"><i>‹</i><i>›</i></span></div>
+        <div class="feed-hud hud-a glass"><span class="rec"><i></i>REC</span><span>Camera A</span></div>
+        <div class="feed-hud hud-b glass"><span>Camera B</span><span class="rec"><i></i>REC</span></div>
+      </div>
+
+      <div class="clockbar" aria-label="Live recorder clocks">
+        <div class="clock clock-a glass"><span class="clock-label">Camera A</span><strong id="live-a">--:--:--.---</strong></div>
+        <div class="clock-delta glass"><span>Disagreement</span><strong id="live-delta">—</strong></div>
+        <div class="clock clock-b glass"><span class="clock-label">Camera B</span><strong id="live-b">--:--:--.---</strong></div>
+      </div>
+     </div>
+    </section>
+
+    <!-- 02 · Why that breaks an investigation -->
+    <section class="problem pin" data-num="02" id="problem" aria-labelledby="problem-title">
+      <div class="sticky">
+        <div class="problem-grid">
+          <div>
+            <p class="kicker"><i>02</i>The problem</p>
+            <h2 class="statement" id="problem-title" data-words>Every campus recorder keeps its own clock. Exports get cut into clips. Sort them by timestamp, and the story runs backwards.</h2>
+          </div>
+          <div class="receipt" id="receipt">
+            <header><span>Incident log</span><span>Sorted by recorder time</span></header>
+            <ol id="receipt-rows"></ol>
+            <footer id="receipt-verdict"></footer>
+            <div class="stamp" id="stamp">Out of order</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 · The centrepiece: watch the clocks lock -->
+    <section class="recon pin" data-num="03" id="reconstruct" aria-labelledby="recon-title">
+      <div class="sticky">
+        <div class="recon-top">
+          <div class="recon-caption">
+            <p class="kicker"><i>03</i>The reconstruction</p>
+            <h2 class="recon-title" id="recon-title"><span id="recon-caption">Two recorders. One crossing. Watch the clocks meet.</span></h2>
+          </div>
+          <div class="gauge" aria-live="off">
+            <span class="gauge-label" id="gauge-label">Gap at the doorway</span>
+            <strong class="gauge-value"><span id="gauge-value">46.985</span><small id="gauge-unit">s</small></strong>
+            <span class="gauge-sub" id="gauge-sub">between camera A and camera B</span>
+          </div>
+        </div>
+
+        <div class="stage" id="stage">
+          <svg id="stage-svg" role="img" aria-labelledby="stage-desc"><desc id="stage-desc">Camera A and camera B crossings on one time axis. Lines join crossings both cameras saw.</desc></svg>
+          <div class="stage-flash" id="stage-flash" aria-hidden="true"></div>
+          <div class="stage-tip" id="stage-tip" hidden></div>
+        </div>
+
+        <div class="recon-bottom">
+          <div class="readouts">
+            <div class="readout a"><span>Camera A</span><strong id="ro-a">--:--:--.---</strong><small>reference clock</small></div>
+            <div class="readout b"><span>Camera B</span><strong id="ro-b">--:--:--.---</strong><small id="ro-b-sub">original recorder time</small></div>
+          </div>
+          <div class="order">
+            <span class="order-label" id="order-label">Recorder order</span>
+            <div class="order-cards" id="order-cards"></div>
+            <p class="order-verdict" id="order-verdict"></p>
+          </div>
+          <div class="recon-controls">
+            <button class="btn btn-primary" id="play" type="button" data-cursor="Play"><span class="btn-icon" aria-hidden="true">▶</span><span id="play-label">Align the recordings</span></button>
+            <form class="challenge" id="challenge" hidden>
+              <label for="challenge-shift">Challenge it: shift camera B by</label>
+              <div class="challenge-row">
+                <input id="challenge-shift" type="range" min="-120" max="120" step="1" value="37">
+                <output id="challenge-out" for="challenge-shift">+37 s</output>
+                <button class="btn btn-small" type="submit" id="challenge-run">Solve</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <div class="recon-progress" aria-hidden="true"><i id="recon-progress"></i></div>
+      </div>
+    </section>
+
+    <!-- 04 · The evidence -->
+    <section class="proof" data-num="04" id="proof" aria-labelledby="proof-title">
+      <div class="section-head">
+        <p class="kicker"><i>04</i>The proof</p>
+        <h2 class="headline" id="proof-title">Same person. Same instant.<br><em>Now on the same clock.</em></h2>
+        <p class="sub" id="proof-sub">Each matched crossing opens straight from the original recordings. No re-encoding, no guesswork. Pick one and check it yourself.</p>
+      </div>
+      <div class="anchor-pick" id="anchor-pick" role="group" aria-label="Matched crossings"></div>
+      <div class="theatre" id="theatre">
+        <figure class="screen screen-a">
+          <video id="proof-a" muted playsinline preload="auto"></video>
+          <div class="mark" id="mark-a"></div>
+          <figcaption><span class="cam">Camera A</span><span class="dvr" id="proof-dvr-a"></span><strong id="proof-clock-a">--:--:--.---</strong></figcaption>
+        </figure>
+        <div class="match-badge" id="match-badge"><span>Match</span><strong id="match-delta">±0 ms</strong></div>
+        <figure class="screen screen-b">
+          <video id="proof-b" muted playsinline preload="auto"></video>
+          <div class="mark" id="mark-b"></div>
+          <figcaption><span class="cam">Camera B</span><span class="dvr" id="proof-dvr-b"></span><strong id="proof-clock-b">--:--:--.---</strong></figcaption>
+        </figure>
+      </div>
+      <p class="proof-note" id="proof-note"></p>
+    </section>
+
+    <!-- 05 · How it works -->
+    <section class="method" data-num="05" id="method" aria-labelledby="method-title">
+      <div class="section-head">
+        <p class="kicker"><i>05</i>The method</p>
+        <h2 class="headline" id="method-title">Vision finds the crossings.<br><em>Arithmetic finds the clock.</em></h2>
+      </div>
+      <div class="cards" id="cards">
+        <article class="card" style="--i:0">
+          <span class="card-no">01</span>
+          <div class="card-body">
+            <h3>Watch</h3>
+            <p>A pretrained <b>YOLO11n</b> detector finds people in each frame, and <b>ByteTrack</b> follows each person within one camera. The simulated archives use OpenCV motion detection instead.</p>
+            <ul class="chips"><li>YOLO11n</li><li>ByteTrack</li><li>OpenCV</li></ul>
+          </div>
+          <div class="card-art art-watch" aria-hidden="true"><i></i><i></i><i></i></div>
+        </article>
+        <article class="card" style="--i:1">
+          <span class="card-no">02</span>
+          <div class="card-body">
+            <h3>Mark</h3>
+            <p>The doorway line is marked once in each camera view. Every time a tracked person's feet cross it, HawkEye logs the camera, the recorder timestamp and the direction.</p>
+            <ul class="chips"><li>Gate lines</li><li>Direction</li><li>Evidence frames</li></ul>
+          </div>
+          <div class="card-art art-mark" aria-hidden="true"><i></i><b></b></div>
+        </article>
+        <article class="card" style="--i:2">
+          <span class="card-no">03</span>
+          <div class="card-body">
+            <h3>Match</h3>
+            <p>HawkEye tests clock offsets and keeps the one that lines up the most crossings seen by both cameras. When too few crossings are shared to justify a correction, it reports <b>unresolved</b> instead of guessing.</p>
+            <ul class="chips"><li>Offset search</li><li>Residuals</li><li>Unresolved state</li></ul>
+          </div>
+          <div class="card-art art-match" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        </article>
+        <article class="card" style="--i:3">
+          <span class="card-no">04</span>
+          <div class="card-body">
+            <h3>Ask</h3>
+            <p><b>Llama 3.2 3B</b> runs on this laptop. It reads a typed question and searches the indexed crossings. It never sees the video. Every answer links back to the frames it came from.</p>
+            <ul class="chips"><li>Llama 3.2 3B</li><li>Local</li><li>Cited frames</li></ul>
+          </div>
+          <div class="card-art art-ask" aria-hidden="true"><span>What happened at the doorway?</span><i></i><i></i></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 06 · The working tool -->
+    <section class="workspace" data-num="06" id="workspace" aria-labelledby="ws-title">
+      <div class="section-head ws-head">
+        <div>
+          <p class="kicker"><i>06</i>The workspace</p>
+          <h2 class="headline" id="ws-title">Every archive. Every frame.<br><em>Open to inspection.</em></h2>
+        </div>
+        <div class="tabs" id="cases" role="tablist" aria-label="Case archives"><span class="tab-ink" id="tab-ink" aria-hidden="true"></span></div>
+      </div>
+
+      <div class="ws-status" id="ws-status">
+        <div class="verdict" id="verdict"><i></i><span id="verdict-text">—</span></div>
+        <div class="stat"><span>Offset added to B</span><strong id="stat-offset">—</strong></div>
+        <div class="stat"><span>Matched crossings</span><strong id="stat-anchors">—</strong></div>
+        <div class="stat"><span>Median mismatch</span><strong id="stat-residual">—</strong></div>
+        <div class="stat stat-source"><span id="stat-source">—</span><strong id="stat-detector">—</strong></div>
+        <button class="btn btn-small btn-ghost" id="run" type="button">Re-index footage ↻</button>
+      </div>
+      <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
+
+      <div class="ws-grid">
+        <section class="panel viewer" aria-labelledby="viewer-title">
+          <header class="panel-head">
+            <div><h3 id="viewer-title">Evidence</h3><p id="viewer-help">Select a crossing from the timeline.</p></div>
+            <div class="viewer-actions">
+              <button class="chip-btn" id="paired" type="button" aria-pressed="false" hidden>Compare angles</button>
+              <button class="chip-btn" id="play-clip" type="button">Play clip</button>
+              <button class="chip-btn" id="toggle-crop" type="button" aria-pressed="false">Crop</button>
+            </div>
+          </header>
+          <div class="screenbox" id="screenbox">
+            <img id="frame" alt="">
+            <video id="clip" controls playsinline hidden></video>
+            <div class="wipe" id="wipe" hidden>
+              <img id="wipe-base" alt="">
+              <img id="wipe-top" alt="">
+              <span class="wipe-tag wipe-tag-a" id="wipe-label-a"></span>
+              <span class="wipe-tag wipe-tag-b" id="wipe-label-b"></span>
+              <span class="wipe-line" aria-hidden="true"><i>‹ ›</i></span>
+              <input id="wipe-range" type="range" min="0" max="100" value="50" aria-label="Reveal the second camera's view of the matched crossing">
+            </div>
+            <img id="crop" class="crop" alt="" hidden>
+            <p class="screen-empty" id="viewer-empty">No crossing selected.</p>
+          </div>
+          <dl class="viewer-meta">
+            <div><dt>Recorder time</dt><dd id="meta-recorded">—</dd></div>
+            <div><dt>Aligned time</dt><dd id="meta-aligned">—</dd></div>
+            <div><dt>Source</dt><dd id="meta-source">—</dd></div>
+          </dl>
+        </section>
+
+        <section class="panel log" aria-labelledby="log-title">
+          <header class="panel-head">
+            <div><h3 id="log-title">Timeline</h3><p id="log-help">Recorder times as exported.</p></div>
+            <div class="seg" role="group" aria-label="Timeline clock">
+              <span class="seg-ink" aria-hidden="true"></span>
+              <button id="raw" type="button" aria-pressed="true">Recorder</button>
+              <button id="aligned" type="button" aria-pressed="false">Aligned</button>
+            </div>
+          </header>
+          <ol class="rows" id="rows" aria-label="Crossings in time order"></ol>
+          <p class="screen-empty" id="rows-empty" hidden>No crossings indexed.</p>
+        </section>
+      </div>
+
+      <div class="ws-grid ws-lower">
+        <section class="panel ask" aria-labelledby="ask-title">
+          <header class="panel-head"><div><h3 id="ask-title">Ask the archive</h3><p>Llama 3.2 3B, local. Answers cite the frames behind them.</p></div></header>
+          <form id="ask-form" class="ask-form">
+            <label for="question" class="sr-only">Question</label>
+            <input id="question" type="text" maxlength="450" placeholder="What happened at the shared doorway?" autocomplete="off" required>
+            <button class="btn btn-primary btn-small" id="ask" type="submit" disabled>Ask</button>
+          </form>
+          <div class="suggest" id="suggest">
+            <button type="button" class="chip-btn">What happened at the shared doorway?</button>
+            <button type="button" class="chip-btn">When was the doorway busiest?</button>
+          </div>
+          <div class="answer" id="answer" aria-live="polite" hidden></div>
+        </section>
+
+        <section class="panel tools" aria-labelledby="tools-title">
+          <header class="panel-head"><div><h3 id="tools-title">Test it yourself</h3><p>Change the evidence and watch HawkEye respond.</p></div></header>
+          <form class="tool" id="shift-form">
+            <label for="shift">Blind clock test · extra shift on camera B</label>
+            <div class="challenge-row">
+              <input id="shift" type="range" min="-300" max="300" step="1" value="37">
+              <output id="shift-out" for="shift">+37 s</output>
+              <button class="btn btn-small" type="submit" id="shift-run">Run</button>
+            </div>
+            <p class="tool-note" id="shift-note">Simulated archives only. HawkEye is not told the shift.</p>
+          </form>
+          <div class="tool">
+            <span class="tool-label">Live input · webcam</span>
+            <p class="tool-note">Start with the scene empty, then walk across the centre of the view.</p>
+            <video id="live-video" class="live" muted playsinline hidden></video>
+            <button class="btn btn-small btn-ghost" id="live-toggle" type="button">Start webcam</button>
+            <div class="live-result" id="live-result" aria-live="polite"></div>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-big" aria-hidden="true">HawkEye</div>
+    <div class="foot-row">
+      <span>Built for HackAP Campus Vision AI · Problem 7</span>
+      <span id="foot-provenance"></span>
+      <span>Runs offline on this laptop</span>
+    </div>
+  </footer>
+</body>
+</html>

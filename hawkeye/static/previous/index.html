@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121122">
+  <title>HawkEye — Incident reconstruction</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/clock.css">
+  <script type="module" src="/static/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span>HawkEye</div>
+      <span class="masthead-description">Incident reconstruction</span>
+      <span class="local"><span aria-hidden="true"></span> Local workspace</span>
+    </div>
+  </header>
+
+  <section class="title-scene" id="title-scene" aria-labelledby="film-title" hidden>
+    <div class="title-art" aria-hidden="true"></div>
+    <div class="scene-copy">
+      <p class="film-kicker"><i></i> Service entrance</p>
+      <h2 id="film-title"><span id="film-number">47</span> seconds<br><em>apart.</em></h2>
+      <p class="scene-deck">One person crosses a doorway. Which camera tells you when?</p>
+      <div class="scene-actions"><button id="start-scene" class="reveal"><b aria-hidden="true">▶</b> Reconstruct the crossing</button><button id="open-scene-pair" class="scene-secondary">Watch both angles ↗</button></div>
+    </div>
+    <div class="scene-slate"><span>Camera A <b id="slate-a"></b></span><span>Camera B <b id="slate-b"></b></span></div>
+    <small class="art-credit">Title illustration</small>
+  </section>
+  <main class="workspace">
+    <nav id="cases" class="case-list" aria-label="Case archives"></nav>
+
+    <section id="observatory" class="observatory" aria-labelledby="title">
+      <div class="hero-copy">
+        <div class="archive-line"><span id="source"></span><span class="slash">/</span><h1 id="title">Incident archive</h1></div>
+        <div class="hero-measure" aria-hidden="true"><span id="gap">–</span><span id="gap-unit">s</span></div>
+        <h2 id="hero-label">Recorder clock gap</h2>
+        <p id="description"></p>
+        <div class="hero-controls"><button id="reveal" class="reveal" disabled><span class="reveal-symbol" aria-hidden="true">▶</span><span id="reveal-label">Align the recordings</span></button><button type="button" id="watch" class="inspect" hidden>Watch both angles ↗</button></div>
+      </div>
+      <div class="dial-art"><canvas id="chronograph" aria-hidden="true"></canvas></div>
+      <div class="readouts" id="readouts" hidden>
+        <div class="readout channel-a"><span id="label-a"></span><strong id="clock-a"></strong><small>Reference clock</small></div>
+        <div class="readout channel-b"><span id="label-b"></span><strong id="clock-b"></strong><small id="clock-kind"></small></div>
+      </div>
+    </section>
+    <section id="signal" class="signal" aria-label="Crossings on a shared time scale" hidden>
+      <div class="signal-label"><strong>Crossing tracks</strong><span id="track-count"></span></div>
+      <div class="rails" id="rails"></div>
+      <div class="signal-status"><i></i><span id="track-state"></span></div>
+    </section>
+    <div id="order-strip" class="order-strip" hidden><strong>Event order</strong><div id="order-items"></div></div>
+    <dialog id="screening" aria-labelledby="screening-title">
+      <header><div><p id="screening-case"></p><h2 id="screening-title">The matched crossing</h2></div><button id="close-screen" class="secondary" autofocus>Close ×</button></header>
+      <div id="paired-cameras"></div>
+      <footer><button id="replay-pair" class="reveal">Replay crossing</button><span id="screen-status" role="status"></span></footer>
+    </dialog>
+    <div class="workbar" id="review"><h2>Evidence workspace</h2><button id="run" class="secondary" type="button">Re-index footage ↻</button></div>
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+    <div class="summary" id="summary" hidden>
+      <div><span>Offset to add</span><strong id="offset">—</strong></div>
+      <div><span>Matched crossings</span><strong id="anchors">—</strong></div>
+      <div><span>Median mismatch</span><strong id="residual">—</strong></div>
+    </div>
+
+    <div class="review">
+      <section class="panel evidence-panel" aria-labelledby="evidence-title">
+        <header class="panel-head">
+          <div><h2 id="evidence-title">Visual evidence</h2><p id="evidence-help">Select an observation.</p></div>
+        </header>
+        <div id="evidence" class="evidence" hidden>
+          <div class="footage">
+            <img id="frame" alt="">
+            <video id="clip" controls playsinline hidden></video>
+            <div id="comparison" class="comparison" hidden>
+              <img id="compare-base" alt="">
+              <img id="compare-other" class="masked-angle" alt="">
+              <span id="compare-label-a" class="angle-label angle-a"></span>
+              <span id="compare-label-b" class="angle-label angle-b"></span>
+              <span class="wipe-line" aria-hidden="true"><span>‹ ›</span></span>
+              <input id="compare-range" class="wipe-range" type="range" min="0" max="100" value="50"
+                     aria-label="Reveal the two matched camera views">
+            </div>
+          </div>
+          <p id="compare-help" class="compare-help" hidden>Drag or use the arrow keys to compare the matched crossing.</p>
+          <div class="evidence-meta">
+            <div><span>Recorded frame</span><strong id="recorded-frame"></strong></div>
+            <div><span>Aligned event</span><strong id="aligned-event"></strong></div>
+          </div>
+          <div class="evidence-actions">
+            <button id="paired" type="button" class="secondary" aria-pressed="false" hidden>Compare angles</button>
+            <button id="play-clip" type="button" class="secondary">Open clip</button>
+            <button id="toggle-crop" type="button" class="secondary" aria-pressed="false">Show crop</button>
+          </div>
+          <img id="crop" class="crop" alt="" hidden>
+        </div>
+        <p id="evidence-empty" class="empty">Select a timeline observation to view its source frame.</p>
+      </section>
+
+      <section class="panel timeline-panel" aria-labelledby="timeline-title">
+        <header class="panel-head timeline-panel-head">
+          <div><h2 id="timeline-title">Event timeline</h2><p id="timeline-help">Analyze the recordings to index their crossings.</p></div>
+          <div class="segments" role="group" aria-label="Timeline clock">
+            <button id="raw" type="button" aria-pressed="true">DVR time</button>
+            <button id="aligned" type="button" aria-pressed="false" disabled>Aligned</button>
+          </div>
+        </header>
+        <div class="timeline-head" aria-hidden="true"><span>Timestamp</span><span>Observation</span><span>Camera</span></div>
+        <ol id="timeline" class="timeline" aria-label="Observations in time order"></ol>
+        <p id="timeline-empty" class="empty">Analyze the recordings to inspect their crossings.</p>
+      </section>
+    </div>
+
+    <section class="query-panel" aria-labelledby="query-title">
+      <div class="question-heading"><h2 id="query-title">Ask the archive</h2><p>Each observation links to its source.</p></div>
+      <form id="question-form">
+        <label for="question" class="sr-only">Ask a question</label>
+        <input id="question" maxlength="450" type="text" placeholder="What happened at the shared doorway?" required>
+        <button id="ask" type="submit" class="primary" disabled>Ask <span aria-hidden="true">↗</span></button>
+      </form>
+      <div id="answer" class="answer" aria-live="polite" hidden></div>
+    </section>
+
+    <aside class="workspace-tools" aria-label="Test and live inputs">
+      <details class="tools" id="test-tools">
+        <summary>Blind clock test</summary>
+        <form id="shift-form">
+          <label for="shift">Additional shift on the second recorder, in seconds</label>
+          <div class="field-row">
+            <input id="shift" type="number" min="-300" max="300" value="37" required>
+            <button class="secondary" type="submit">Run test</button>
+          </div>
+        </form>
+      </details>
+      <details class="tools">
+        <summary>Live input</summary>
+        <p>Start with the scene empty. Walk across the center of the webcam view to index a crossing.</p>
+        <video id="live-video" class="live-preview" muted playsinline hidden></video>
+        <button id="live-toggle" class="secondary" type="button">Start webcam</button>
+        <div id="live-result" class="live-result" aria-live="polite"></div>
+      </details>
+    </aside>
+  </main>
+</body>
+</html>

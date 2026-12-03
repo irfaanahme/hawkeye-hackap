@@ -1,0 +1,6 @@
+# Versions validated with the four portable demonstration cases.
+fastapi==0.165.0
+imageio-ffmpeg==0.8.2
+numpy==2.5.5
+opencv-python==4.14.0.94
+uvicorn==0.55.0

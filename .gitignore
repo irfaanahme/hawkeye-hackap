@@ -1,0 +1,10 @@
+/.venv/
+/.runtime/
+/data/
+/submission/
+/presentation/
+*.pt
+*.pyc
+__pycache__/
+.DS_Store
+/HawkEye-Portable.zip
