@@ -1,42 +1,69 @@
+![HawkEye. 47 seconds apart. Two offset clock hands inside a smoked-glass dial.](docs/media/hawkeye-banner.webp)
+
 # HawkEye
 
-HawkEye reconstructs a campus incident timeline from two CCTV archives whose clocks disagree. It detects crossings, estimates the difference between recorder clocks, and links each observation to its original frame and clip.
+**Reconstruct an incident timeline from two CCTV recorders that disagree.**
 
-## Start here
+Offline proof of concept for HackAP Campus Vision AI, Problem 7.
 
-This is the source for **HackAP Campus Vision AI, Problem 7**, incident timeline reconstruction from disjoint DVRs.
+[Run it locally](#quick-start) · [Watch the clock correction](#the-47-second-reveal) · [How it works](#how-it-works) · [Validation](#validation)
 
-1. Clone this repository or download its source ZIP and extract it to a writable folder.
-2. Start HawkEye for your platform.
-   - **Windows:** Double-click `Start HawkEye.cmd`.
-   - **macOS or Linux:** Run `bash "Start HawkEye.command"` in the project folder.
-3. Keep the terminal open and follow the local URL printed there. The first launch installs the core dependencies and generates three synthetic demo cases. Later launches of those cases can run offline.
+## The 47-second reveal
 
-Use the [manual setup guide](portable/SETUP.md) if the launcher cannot install dependencies. The three generated cases run without downloading a model. For broader supported archive questions, install Ollama and run `ollama pull llama3.2:3b` once before using it offline. YOLO11n is optional for processing original footage.
+In the service-entrance simulation, both cameras capture the same doorway crossing. One recorder says **18:00:05.995**. The other says **17:59:19.010**. HawkEye recovers a **+46.985 s** correction using shared crossings. The approach moves ahead of the exit, and each event still links to its source frame.
 
-The repository contains source, tests and methods. The PoC video and deck are in the submission folder shared with the organizers. Local recordings, model weights, and the team's analysis cache are excluded.
+<details>
+<summary><strong>Show the 7-second clock reveal</strong></summary>
 
-## Rehearse the demo
+<img src="docs/media/clock-reveal.webp" width="800" alt="The HawkEye clock hands converge, then the reconstructed timeline shows the corrected sequence." />
 
-1. From the service entrance title scene, choose **Watch both angles** to play the matched crossing from both original simulated clips. Close the screening to return.
-2. Choose **Reconstruct the crossing**. Follow camera B as its clock advances by 46.985 seconds and the west approach moves ahead of the east exit. Use **Replay the clock gap** to reverse the reveal. **Re-index footage** calculates a fresh result from the clips. If there is no saved result yet, choose **Analyze recordings** first.
-3. Click a matched doorway event. Use **Compare angles** to open the wipe, then drag the divider or adjust it with the arrow keys. **Show crop** and **Open clip** open the corresponding evidence from the selected camera.
-4. Ask **“What happened at the shared doorway?”** Click an evidence link in the answer.
-5. Open **Annex · blind test** and run it. The cameras have different color casts and gaps at different times. The expected correction is withheld from the solver.
-6. Open **Missing overlap** and run it. HawkEye leaves the clocks unresolved and keeps the original footage available for review.
+<em>Screen capture from the service-entrance simulation.</em>
 
-For a judge-selected test, expand **Blind clock test** and add any shift between −300 and +300 seconds to the second recorder. Only the reported start times of its clips change. The solver estimates the new correction from the observed crossings.
+</details>
 
-## What each component does
+## Quick start
 
-- OpenCV decodes clips. Background subtraction and lightweight tracking extract crossings in the simulated cases. The optional YOLO11 and ByteTrack path supports person detection on fixed-camera footage.
-- The solver finds candidate offsets from crossings at the same marked physical line and in the same direction. Acceptance requires at least four matches, a clear lead over competing shifts and agreement across two portions of the recording. The first camera provides the reference time.
-- SQLite stores observations, evidence coordinates, and original and corrected times. Local Llama 3.2 3B converts supported questions into filters. Python builds the answer from validated query results.
-- **Live input** uses the laptop webcam after you grant browser permission. Start with an empty scene, then walk across the center of the view. The stream writes crossings and evidence to a separate local session in the same event store format.
+Clone this repository or download its source ZIP to a writable folder.
 
-## Reproduce validation
+```sh
+git clone https://github.com/irfaanahme/hawkeye-hackap.git
+cd hawkeye-hackap
+```
 
-With the core dependencies installed, generate the three synthetic cases and run the tests and benchmark.
+| Platform | Start HawkEye |
+| --- | --- |
+| macOS or Linux | Run `bash "Start HawkEye.command"` |
+| Windows | Double-click `Start HawkEye.cmd` |
+
+Open the local URL printed in the terminal and keep the terminal open. The first launch installs the core dependencies and generates three synthetic demo cases. Those cases work offline on later launches. See [manual setup](portable/SETUP.md) if you prefer to install the dependencies yourself.
+
+1. Select **Watch the clocks lock** to see the correction. Open the workspace to rerun it with **Re-index footage**.
+2. Select a matched crossing and open **Compare angles** to inspect both source views.
+3. Try **Annex · blind test** for fragmented footage and **Missing overlap** for a case HawkEye leaves unresolved.
+
+## How it works
+
+| Stage | What HawkEye does | Source |
+| --- | --- | --- |
+| **Read footage** | OpenCV reads the frames and timestamps. The bundled simulations use motion tracking. The real-footage path supports YOLO11n and ByteTrack. | [Vision](hawkeye/vision.py) |
+| **Align clocks** | Shared ground-line crossings suggest candidate offsets. The solver checks the lead over competing offsets and agreement across the recording. Camera A sets the reference clock. | [Reconstruction](hawkeye/engine.py) |
+| **Inspect evidence** | The SQLite index keeps the original and reconciled times, camera IDs, observed tracks, and source-frame coordinates. | [Evidence export](hawkeye/archive.py) |
+| **Ask the archive** | Optional local Llama 3.2 3B translates supported questions into filters. The app answers from indexed records and cites the frames. | [Query engine](hawkeye/query.py) |
+
+The core demo works with the included simulator and local query fallbacks. For broader supported questions, install Ollama and run `ollama pull llama3.2:3b` once before taking the app offline. The [setup guide](portable/SETUP.md#person-detection-for-original-footage) covers the optional YOLO dependencies.
+
+## Validation
+
+| Test | Measured outcome |
+| --- | --- |
+| Service entrance, simulated | **46/95 → 95/95** eligible cross-camera pairs in order. **15 ms** error against the injected +47 s shift. |
+| Fragmented annex, simulated | **63/127 → 127/127** eligible pairs in order. **38 ms** clock error. |
+| EPFL recorded footage | **33–83 ms** clock error on three calibrated camera pairs with injected shifts. |
+| Disjoint recorded footage | **4/4** pairs left unresolved. |
+
+The prototype handles two fixed views and a constant clock offset. Reconstruction depends on having enough shared activity. Camera A provides relative chronology, and civil time requires an independent reference clock. See the [validation report](validation/RESULTS.md) for test conditions, thresholds and failure cases.
+
+After setup, run the same checks on a fresh copy.
 
 ```sh
 .venv/bin/python -m hawkeye prepare
@@ -44,9 +71,7 @@ With the core dependencies installed, generate the three synthetic cases and run
 .venv/bin/python -m hawkeye benchmark
 ```
 
-The benchmark reads the known offsets only after processing footage. In the simulated cases, it matches detected crossings to annotations made during scene generation, then compares cross-camera event order before and after correction. It excludes pairs within 0.75 seconds of each other. `data/benchmark.json` records the results. An observation is a camera sighting, so a single shared crossing can produce two observations.
-
-The local **EPFL laboratory** case uses cameras 1 and 3 of [EPFL CVLab's six-person laboratory sequence](https://www.epfl.ch/labs/cvlab/data/data-pom-index-php/). The test reduced the source recordings to 6 fps, introduced separate two-second gaps, and injected a clock difference. With the camera calibration corrected, HawkEye recovered −82.967 s against a known −83.000 s, with 68 matched crossing observations. See the [validation results](validation/RESULTS.md) for outdoor positives, unrelated videos and the single-line limitation. For a fresh research run, place `6p-c1.avi`, `6p-c3.avi`, and `calibration-6p.txt` in a folder, then run `.venv/bin/python -m hawkeye research /path/to/that/folder --weights data/yolo11n.pt`. The submission video uses original simulated footage.
+Use `.venv\Scripts\python.exe` for the equivalent commands on Windows. The synthetic benchmark writes its measurements to `data/benchmark.json`. Follow the [research reproduction notes](validation/RESULTS.md) to obtain the EPFL footage from its source.
 
 ## Add local footage
 
