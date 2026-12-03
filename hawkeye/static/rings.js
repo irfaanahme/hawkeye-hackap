@@ -52,6 +52,10 @@ mat3 rotX(float a){ float c = cos(a), s = sin(a); return mat3(1.0,0.0,0.0, 0.0,c
 mat3 rotY(float a){ float c = cos(a), s = sin(a); return mat3(c,0.0,-s, 0.0,1.0,0.0, s,0.0,c); }
 float line(float d, float w){ return exp(-d * d / (w * w)); }
 float halo(float d, float w){ return w * w / (d * d + w * w); }
+float roundedCase(vec2 p, vec2 halfSize, float corner) {
+  vec2 q = abs(p) - halfSize + vec2(corner);
+  return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - corner;
+}
 float ticks(float a, float r, float rot, float inner, float outer, float px, float count){
   float f = (a - rot) / TAU * count; float k = floor(f + 0.5);
   float major = step(mod(k, 5.0), 0.5);
@@ -87,6 +91,17 @@ void main(){
   col += vec3(1.0) * smoothstep(px * 1.3, 0.0, spoke) * step(0.45, fract(r * 5.0)) * 0.05 * far;
   col += uAcc * halo(r, 1.3) * (0.035 + 0.05 * locked);
   col += vec3(0.6, 0.7, 0.8) * halo(r - 1.0, 0.35) * 0.012;
+
+  // Camera housing around the shared lens: rear shell, silver bevel and protective hood.
+  float rear = roundedCase(p - vec2(0.25, 0.12), vec2(1.25, 1.11), 0.19);
+  float front = roundedCase(p, vec2(1.17, 1.07), 0.18);
+  float hood = roundedCase(p - vec2(0.1, 1.045), vec2(1.25, 0.11), 0.055);
+  float outsideLens = smoothstep(0.86, 1.12, r);
+  vec3 housing = vec3(0.075, 0.083, 0.105) * (1.0 - smoothstep(-px, px, rear));
+  housing += vec3(0.22, 0.24, 0.28) * line(front, max(px, 0.006));
+  housing += vec3(0.12, 0.13, 0.16) * (1.0 - smoothstep(-px, px, hood));
+  housing += vec3(0.25, 0.26, 0.31) * line(hood, max(px, 0.005));
+  col += housing * outsideLens;
 
   // Radar sweep trailing camera A's second hand.
   float trail = mod(angA - a, TAU);

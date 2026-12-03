@@ -1,4 +1,4 @@
-![HawkEye. 47 seconds apart. Two offset clock hands inside a smoked-glass dial.](docs/media/hawkeye-banner.webp)
+![Two fixed video cameras with clock hands inside the front lens](docs/media/hawkeye-banner.webp)
 
 # HawkEye
 
@@ -6,16 +6,16 @@
 
 Offline proof of concept for HackAP Campus Vision AI, Problem 7.
 
-[Run it locally](#quick-start) · [Watch the clock correction](#the-47-second-reveal) · [How it works](#how-it-works) · [Validation](#validation)
+[Run it locally](#quick-start) · [See the reconstruction](#see-the-reconstruction) · [How it works](#how-it-works) · [Validation](#validation)
 
-## The 47-second reveal
+## See the reconstruction
 
 In the service-entrance simulation, both cameras capture the same doorway crossing. One recorder says **18:00:05.995**. The other says **17:59:19.010**. HawkEye recovers a **+46.985 s** correction using shared crossings. The approach moves ahead of the exit, and each event still links to its source frame.
 
 <details>
-<summary><strong>Show the 7-second clock reveal</strong></summary>
+<summary><strong>Compare the recorder timeline and the corrected timeline</strong></summary>
 
-<img src="docs/media/clock-reveal.webp" width="800" alt="The HawkEye clock hands converge, then the reconstructed timeline shows the corrected sequence." />
+<img src="docs/media/clock-reveal.webp" width="800" alt="The raw recorder timestamps put the exit first. The corrected HawkEye timeline puts the approach first." />
 
 <em>Screen capture from the service-entrance simulation.</em>
 
@@ -104,7 +104,7 @@ If both cameras see the same flat patch of ground, select four fixed landmarks t
 
 ## Local evidence tools
 
-In the team’s research workspace, **Archive search · overlap** compares 25 seconds from camera B against 198 seconds from camera A. **Archive search · different-take** uses the same background with unrelated activity. The original 47-second service-entrance demo is available in the case list.
+In the team’s research workspace, **Archive search · overlap** compares 25 seconds from camera B against 198 seconds from camera A. **Archive search · different-take** uses the same background with unrelated activity. The **Service entrance** simulation is available in the case list.
 
 | Local API | What the reviewer gets |
 |---|---|

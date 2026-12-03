@@ -72,7 +72,6 @@ async function liftCurtain() {
   document.body.classList.add("ready");
   document.dispatchEvent(new CustomEvent("hawkeye:ready"));
   setTimeout(() => $("curtain").classList.add("gone"), reduced.matches ? 0 : 1050);
-  rollHeroGap();
 }
 
 /* ———————————————————————————— scene model */
@@ -97,7 +96,7 @@ function buildScene(result) {
 const timeAt = (scene, e, p) => (e.camera === scene.B ? e.recorded + scene.offset * p : e.recorded);
 
 /* ———————————————————————————— 01 hero */
-const hero = { a: $("hero-a"), b: $("hero-b"), startA: 0, startB: 0, seam: 50, seamTarget: 50, touched: 0, gap: null };
+const hero = { a: $("hero-a"), b: $("hero-b"), startA: 0, startB: 0, seam: 50, seamTarget: 50, touched: 0 };
 function setHero(scene) {
   const r = state.result;
   const clipA = r?.clips.find(c => c.camera === r.reference);
@@ -108,7 +107,6 @@ function setHero(scene) {
     const url = footageUrl(clip.clip);
     if (video.dataset.src !== url) { video.dataset.src = url; video.src = url; video.play().catch(() => {}); }
   }
-  hero.gap = scene?.aligned && scene.first ? Math.round(Math.abs(scene.first.a.recorded - scene.first.b.recorded)) : null;
   document.dispatchEvent(new CustomEvent("hawkeye:scene", { detail: window.hawkeyeScene = {
     offset: scene?.aligned ? scene.offset : null, aligned: !!scene?.aligned, elapsed: r?.elapsed ?? null,
     // Matched crossings as seconds on each recorder's own clock, for the pips on the hero dial.
@@ -117,27 +115,6 @@ function setHero(scene) {
     caseTitle: state.current?.title ?? "",
     urlA: clipA ? footageUrl(clipA.clip) : null, urlB: clipB ? footageUrl(clipB.clip) : null,
   } }));
-  $("hero-lede").textContent = scene?.aligned
-    ? "Both cameras filmed the same person crossing the same doorway at the same instant. Their recorders disagree about when. HawkEye works out by how much, and puts every event back in order."
-    : "In this archive the two recordings barely overlap. HawkEye shows the recorder clocks side by side and declines to invent a correction.";
-  if (document.body.classList.contains("ready")) rollHeroGap();
-}
-function rollHeroGap() {
-  const host = $("hero-gap");
-  const text = hero.gap == null ? "??" : String(hero.gap);
-  if (host.dataset.value === text) return;
-  host.dataset.value = text;
-  host.replaceChildren(...[...text].map(ch => {
-    const digit = node("span", null, "digit");
-    if (!/\d/.test(ch)) { digit.textContent = ch; return digit; }
-    const reel = node("span");
-    for (let i = 0; i <= 19; i++) reel.append(node("span", String(i % 10)));
-    digit.append(reel);
-    reel.style.transform = "translateY(0)";
-    const target = 10 + Number(ch);
-    requestAnimationFrame(() => requestAnimationFrame(() => { reel.style.transform = "translateY(" + (-target) + "em)"; }));
-    return digit;
-  }));
 }
 function heroTick(now) {
   const { a, b } = hero;
