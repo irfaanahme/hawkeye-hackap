@@ -14,7 +14,7 @@ if not exist "%UV%" (
     echo First launch: downloading the Python setup tool.
     curl.exe -fsSL --retry 2 "https://releases.astral.sh/github/uv/releases/download/0.13.10/uv-%TARGET%.zip" -o ".runtime\uv-setup.zip"
     if errorlevel 1 goto failed
-    powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $zip='.runtime\uv-setup.zip'; if ((Get-FileHash -LiteralPath $zip).Hash -ne $env:UV_HASH) { throw 'uv download checksum mismatch' }; Expand-Archive -LiteralPath $zip -DestinationPath '.runtime' -Force; Remove-Item -LiteralPath $zip"
+    powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $zip=[IO.Path]::GetFullPath('.runtime\uv-setup.zip'); $staged=[IO.Path]::GetFullPath('.runtime\uv.new'); $sha=[Security.Cryptography.SHA256]::Create(); $stream=[IO.File]::OpenRead($zip); try { $hash=[BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','') } finally { $stream.Dispose(); $sha.Dispose() }; if ($hash -ne $env:UV_HASH) { throw 'uv download checksum mismatch' }; Add-Type -AssemblyName System.IO.Compression.FileSystem; $archive=[IO.Compression.ZipFile]::OpenRead($zip); try { [IO.Compression.ZipFileExtensions]::ExtractToFile($archive.GetEntry('uv.exe'),$staged,$true) } finally { $archive.Dispose() }; [IO.File]::Move($staged,[IO.Path]::GetFullPath('.runtime\uv.exe')); [IO.File]::Delete($zip)"
     if errorlevel 1 goto failed
 )
 if not exist "%UV%" goto failed
