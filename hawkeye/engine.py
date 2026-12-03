@@ -2,6 +2,7 @@
 
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
+from contextlib import closing
 from hashlib import sha256
 from importlib.metadata import version
 from itertools import combinations
@@ -451,22 +452,19 @@ def find_cases(data_root):
 
 
 def write_json(path, value):
-    with NamedTemporaryFile("w", dir=path.parent, delete=False) as outfile:
-        temporary = Path(outfile.name)
-        try:
+    outfile = NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False)
+    temporary = Path(outfile.name)
+    try:
+        with outfile:
             json.dump(value, outfile, indent=2, allow_nan=False)
             outfile.write("\n")
-        except (ValueError, OSError, TypeError):
-            temporary.unlink(missing_ok=True)
-            raise
-    try:
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)
 
 
 def database(path, events):
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute(
             """CREATE TABLE IF NOT EXISTS events (
                 id TEXT PRIMARY KEY, camera TEXT NOT NULL, zone TEXT NOT NULL, event TEXT NOT NULL,

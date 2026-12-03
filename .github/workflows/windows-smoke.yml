@@ -1,0 +1,45 @@
+name: Windows x64 compatibility
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the shipped Windows launcher and analyze a demo
+        shell: pwsh
+        run: |
+          $server = Start-Process cmd.exe -ArgumentList '/d /c "Start HawkEye.cmd" --no-browser' -PassThru -RedirectStandardOutput launch.log -RedirectStandardError launch.err
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 120; $i++) {
+              if ($server.HasExited) { throw "Launcher exited with $($server.ExitCode)" }
+              try {
+                $cases = Invoke-RestMethod 'http://127.0.0.1:8765/api/cases' -TimeoutSec 2
+                if ($cases.id -contains 'service-entrance') { $ready = $true; break }
+              } catch {}
+              Start-Sleep 2
+            }
+            if (!$ready) { throw 'Local server did not start' }
+            $case = 'http://127.0.0.1:8765/api/cases/service-entrance'
+            $result = Invoke-RestMethod "$case/analyze" -Method Post -ContentType application/json -Body '{}'
+            if ([math]::Abs($result.alignment.offset - 47) -gt 0.55) { throw 'Incorrect demo clock offset' }
+            Invoke-WebRequest "$case/report" -OutFile evidence.zip
+            Invoke-WebRequest "$case/replay" -OutFile replay.mp4
+            if ((Get-Item replay.mp4).Length -lt 1000) { throw 'Replay missing' }
+          } finally {
+            if (!$server.HasExited) { taskkill /PID $server.Id /T /F | Out-Null }
+            Get-Content launch.log, launch.err
+          }
+      - name: Run the test suite
+        run: .venv\Scripts\python.exe -m unittest discover -s tests
+      - name: Verify optional CPU detection and tracking on a real image
+        shell: pwsh
+        run: |
+          .runtime\uv.exe pip install --python .venv\Scripts\python.exe torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .runtime\uv.exe pip install --python .venv\Scripts\python.exe -r requirements-vision.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .venv\Scripts\python.exe -c "import cv2; from ultralytics.utils import ASSETS; from hawkeye.vision import PersonDetector; detector=PersonDetector('yolo11n.pt'); people=detector.detect(cv2.imread(str(ASSETS/'bus.jpg')), None); assert len(people)>0, people; print('Tracked people on CPU:', len(people))"
