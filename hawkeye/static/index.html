@@ -211,8 +211,8 @@
           <span class="card-no">01</span>
           <div class="card-body">
             <h3>Watch</h3>
-            <p>A pretrained <b>YOLO11n</b> detector finds people in each frame, and <b>ByteTrack</b> follows each person within one camera. The simulated archives use OpenCV motion detection instead.</p>
-            <ul class="chips"><li>YOLO11n</li><li>ByteTrack</li><li>OpenCV</li></ul>
+            <p>For uploaded footage, <b>YOLO11n</b> detects people on the local CPU using <b>5.6 MB of model weights</b>. ByteTrack follows each person within one camera view. The bundled simulations use OpenCV motion detection.</p>
+            <ul class="chips"><li>CPU inference</li><li>ByteTrack</li><li>Offline after setup</li></ul>
           </div>
           <div class="card-art art-watch" aria-hidden="true"><i></i><i></i><i></i></div>
         </article>
@@ -229,8 +229,8 @@
           <span class="card-no">03</span>
           <div class="card-body">
             <h3>Match</h3>
-            <p>HawkEye tests clock offsets and keeps the one that lines up the most crossings seen by both cameras. When too few crossings are shared to justify a correction, it reports <b>unresolved</b> instead of guessing.</p>
-            <ul class="chips"><li>Offset search</li><li>Residuals</li><li>Unresolved state</li></ul>
+            <p>HawkEye compares shared crossings to find the clock offset. If the evidence is sparse or competing offsets fit, it reports <b>unresolved</b>. With 94 crossings already indexed, the clock solve took a median of <b>2.5 ms</b> over 15 runs on an Apple M2.</p>
+            <ul class="chips"><li>Offset search</li><li>Matched crossings</li></ul>
           </div>
           <div class="card-art art-match" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         </article>
@@ -252,6 +252,7 @@
         <div>
           <p class="kicker"><i>06</i>The workspace</p>
           <h2 class="headline" id="ws-title">Every archive. Every frame.<br><em>Open to inspection.</em></h2>
+          <p class="sub">Start a campus pilot with one fixed camera pair overlooking the same area. Each local server processes one reconstruction at a time. Multi-site throughput still needs testing before a wider rollout.</p>
         </div>
         <div class="ws-actions">
           <button class="btn btn-primary btn-small" id="open-import" type="button">Add footage <span aria-hidden="true">＋</span></button>
