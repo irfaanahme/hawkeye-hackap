@@ -15,7 +15,7 @@ def _ass_time(t):
     return f"{hours}:{minutes:02d}:{rem//100:02d}.{rem%100:02d}"
 
 
-def _captions(path, views, frames, fps):
+def _captions(path, views, frames, fps, relative=False):
     header = """[Script Info]
 ScriptType: v4.00+
 PlayResX: 960
@@ -31,8 +31,9 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
         for i in range(frames):
             start, end = _ass_time(i / fps), _ass_time((i + 1) / fps)
             for side, view in enumerate(views):
-                clock_text = clock(view["recorder_seconds"] + i / fps)
-                text = f"Camera {view['camera']}   |   recorder time   {clock_text}"
+                clock_text = clock(view["recorder_seconds"] + i / fps, relative)
+                basis = "clip time" if relative else "recorder time"
+                text = f"Camera {view['camera']}   |   {basis}   {clock_text}"
                 out.write(f"Dialogue: 0,{start},{end},Clock,,0,0,0,,{{\\pos({12 + 480*side},282)}}{text}\n")
 
 
@@ -71,7 +72,7 @@ def render_replay(manifest, result, directory, seconds=None, duration=5.):
     if frames < 1:
         raise ValueError("Less than one replay frame remains before a recording gap.")
     directory = Path(directory).resolve()
-    _captions(directory / "stamps.ass", views, frames, fps)
+    _captions(directory / "stamps.ass", views, frames, fps, result.get("time_basis") == "relative")
     cmd = [get_ffmpeg_exe(), "-nostdin", "-hide_banner", "-loglevel", "error", "-y"]
     for path, seek in zip(paths, seeks):
         cmd.extend(["-ss", f"{seek:.6f}", "-i", str(path)])

@@ -24,6 +24,10 @@ We retained one line's detections at a time and replayed every one of the 11 lin
 
 A separate test passed the two early outdoor files through the new local importer using two known ground lines (X160 and Y190). Both files decoded, yielding 48 observations. The importer used whole-second recorder inputs with a known relative correction of +137.000 s and recovered +136.651 s (0.349 s error). This exercised case creation and actual video processing with supplied line coordinates. A person clicking the calibration window was not part of the automated test.
 
+## Browser import rehearsal · 3 December 2026
+
+The **Add footage** workflow loaded two 25-second EPFL Terrace clips. The browser test marked four corresponding points from the published ground calibration and entered recorder starts with a known +37.750 s correction. YOLO11n and ByteTrack yielded 129 observations. HawkEye recovered +37.898 s (148 ms absolute error), matched 37 crossings, and returned a downloadable paired replay. Against a recording from a different take, HawkEye kept 106 source observations and returned **Unresolved**. The importer rejected corrupt videos, duplicate footage and collinear ground points.
+
 ## Failure reproduction and synthetic checks
 
 The old solver accepted a correction of −113.850 s between nonoverlapping indoor clips, choosing nine matching crossings over eight for an alternative offset. The new solver rejects the saved observations from that exact failure. It checks the lead over competing offsets, the proportion of crossings explained in the overlapping time span and whether separately fitted portions of the footage support the same shift.

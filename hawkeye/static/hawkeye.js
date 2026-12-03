@@ -1,4 +1,6 @@
 // HawkEye front end. Every number on the page comes from the reconstruction API.
+import { bindFootageImport } from "./footage-import.js";
+
 const $ = id => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -43,10 +45,13 @@ const evidenceUrl = (event, suffix = "") => caseUrl("runs/" + state.result.run +
 
 function clockTime(seconds, ms = true) {
   if (seconds == null || !Number.isFinite(seconds)) return "Unresolved";
-  const total = ((Math.round(seconds * 1000) % 86400000) + 86400000) % 86400000;
+  const relative = state.result?.time_basis === "relative";
+  const millis = Math.round(seconds * 1000);
+  const total = relative ? Math.abs(millis) : ((millis % 86400000) + 86400000) % 86400000;
+  const prefix = relative && millis < 0 ? "−" : "";
   const whole = Math.floor(total / 1000);
   const hms = [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, whole % 60].map(v => String(v).padStart(2, "0")).join(":");
-  return ms ? hms + "." + String(total % 1000).padStart(3, "0") : hms;
+  return prefix + (ms ? hms + "." + String(total % 1000).padStart(3, "0") : hms);
 }
 const signed = (v, digits = 3) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(digits);
 const action = e => ({ entered: "Person enters", exited: "Person exits", door_opened: "Door opens", seen: "Person observed" })[e.event] || e.event;
@@ -590,15 +595,23 @@ function updateStatus() {
   $("stat-offset").textContent = ok ? signed(r.alignment.offset) + " s" : "—";
   $("stat-anchors").textContent = ok ? String(r.alignment.anchors.length) : "—";
   $("stat-residual").textContent = ok ? Math.round(r.alignment.residual * 1000) + " ms" : "—";
-  $("stat-source").textContent = state.current?.source === "synthetic" ? "Simulated CCTV" : "Research footage";
+  const source = state.current?.source;
+  const relative = r?.time_basis === "relative";
+  $("stat-source").textContent = ({ synthetic: "Simulated CCTV", local: "Local footage" })[source] ?? (source ? "Research footage" : "—");
   $("stat-detector").textContent = r ? (r.detector === "yolo" ? "YOLO11n + ByteTrack" : "Motion detector") : "—";
   $("run").disabled = state.running;
+  $("open-import").disabled = state.running;
   $("ask").disabled = state.running || state.asking || !r;
   $("aligned").disabled = !ok;
   $("shift-run").disabled = $("challenge-run").disabled = state.running;
   $("shift-form").hidden = state.current?.source !== "synthetic";
   $("raw").setAttribute("aria-pressed", String(state.clock === "raw"));
   $("aligned").setAttribute("aria-pressed", String(state.clock === "aligned"));
+  $("raw").textContent = relative ? "Clip time" : "Recorder";
+  $("meta-recorded-label").textContent = relative ? "Clip time" : "Recorder time";
+  const replay = $("local-replay");
+  replay.hidden = source !== "local" || !ok || state.running;
+  if (!replay.hidden) replay.href = caseUrl("replay");
   document.querySelector(".seg").dataset.clock = state.clock;
   $("foot-provenance").textContent = state.current?.provenance ?? "";
 }
@@ -609,7 +622,10 @@ function showRows(animate = false) {
   const key = state.clock === "aligned" ? "aligned" : "recorded";
   const events = (state.result?.events ?? []).filter(e => e[key] != null).sort((a, b) => a[key] - b[key] || a.camera.localeCompare(b.camera));
   $("rows-empty").hidden = events.length > 0;
-  $("log-help").textContent = state.clock === "aligned" ? "Camera " + state.result.reference + " is the reference clock." : "Recorder times as exported.";
+  const relative = state.result?.time_basis === "relative";
+  $("log-help").textContent = state.clock === "aligned"
+    ? (relative ? "Times relative to Camera A’s first frame." : "Camera " + state.result.reference + " is the reference clock.")
+    : (relative ? "Each camera starts at zero." : "Recorder times as exported.");
   const items = events.map(e => {
     const li = node("li");
     li.dataset.id = e.id;
@@ -722,7 +738,7 @@ function applyResult({ animateRows = false } = {}) {
   showRows(animateRows);
   showEvidence();
 }
-async function selectCase(item) {
+async function selectCase(item, quiet = true) {
   if (state.current?.id === item.id) return;
   state.current = item;
   state.result = null; state.event = null; state.clock = "raw";
@@ -733,7 +749,7 @@ async function selectCase(item) {
   try {
     const result = await request(caseUrl("result"));
     if (state.current !== item || state.running) return;
-    if (!result) { await runCase(0, true); return; }
+    if (!result) { await runCase(0, quiet); return; }
     state.result = result;
     state.event = pickEvent(result);
     applyResult();
@@ -741,6 +757,11 @@ async function selectCase(item) {
     if (state.current === item) { notice(error.message, true); applyResult(); }
   }
 }
+bindFootageImport(request, send, item => {
+  state.cases.unshift(item);
+  $("cases").scrollLeft = 0;
+  selectCase(item, false);
+});
 const pickEvent = r => r.events.find(e => e.id === r.alignment.anchors?.[0]?.reference) ?? r.events[0] ?? null;
 async function runCase(shift = 0, quiet = false) {
   if (state.running || !state.current) return;
@@ -758,7 +779,9 @@ async function runCase(shift = 0, quiet = false) {
     if (!quiet || shift) state.clock = result.alignment.status === "aligned" ? "aligned" : "raw";
     notice(result.alignment.status === "aligned"
       ? "Indexed " + result.events.length + " crossings from " + result.clips.length + " clips in " + result.elapsed + " s" + (shift ? ". Recovered offset " + signed(result.alignment.offset) + " s." : ".")
-      : (result.alignment.reason ?? "Unresolved.") + " Recorder times remain available.", result.alignment.status !== "aligned");
+      : (result.alignment.reason ?? "Unresolved.") + (result.time_basis === "relative"
+        ? " Each clip’s original timeline is still available."
+        : " Recorder times remain available."), result.alignment.status !== "aligned");
   } catch (error) {
     if (state.current === current) notice(error.message, true);
   } finally {

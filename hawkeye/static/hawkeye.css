@@ -462,6 +462,8 @@ input[type="range"]::-moz-range-thumb { width: 24px; height: 24px; border-radius
 /* ———————————————————————————— 06 Workspace */
 .workspace { padding: clamp(80px, 10vw, 140px) 0 120px; }
 .ws-head { text-align: left; display: flex; justify-content: space-between; align-items: flex-end; gap: 28px; flex-wrap: wrap; }
+.ws-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.ws-actions > .btn { flex-shrink: 0; }
 .tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; gap: 2px; padding: 4px; border-radius: 999px; }
 .tabs button { position: relative; z-index: 1; height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: 500 13.5px/1 var(--sans); white-space: nowrap; transition: color .3s; }
 .tabs button[aria-selected="true"] { color: #000; }
@@ -544,6 +546,63 @@ input[type="range"]::-moz-range-thumb { width: 24px; height: 24px; border-radius
 .tool { display: grid; gap: 10px; padding: 16px 0; border-top: 1px solid var(--hair); }
 .tools .panel-head + .tool { border-top: 0; padding-top: 0; }
 .tool-note { margin: 0; color: var(--dim); font-size: 13px; }
+.playback-download { align-self: flex-start; display: inline-flex; margin: 0 12px 12px; text-decoration: none; }
+.import-dialog {
+  width: min(1060px, calc(100vw - 28px)); max-height: 92dvh; padding: clamp(16px, 3vw, 32px);
+  background: #151518; color: var(--text); border: 1px solid #49494e; border-radius: 21px;
+  box-shadow: 0 26px 100px rgb(0 0 0 / 70%); overscroll-behavior: contain;
+}
+.import-dialog::backdrop { background: rgb(6 6 8 / 78%); backdrop-filter: blur(8px); }
+.import-dialog header, .import-footer, .import-point-controls {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+}
+.import-header h2 { margin: 0 0 4px; font: 400 clamp(30px, 4vw, 44px)/1.1 var(--serif); }
+.import-header p { margin: 0; color: var(--muted); font-size: 14px; }
+.import-header button, .import-footer button, .import-point-controls button { flex-shrink: 0; }
+.import-settings, .import-cameras { display: grid; gap: 12px; }
+.import-settings { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 22px 0 14px; }
+.import-cameras { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 16px; }
+.import-dialog label { display: grid; gap: 6px; color: #d9d8dc; font: 500 13px/1.35 var(--sans); }
+.import-dialog input, .import-dialog select { min-width: 0; max-width: 100%; color: var(--text); font: 400 13px/1.4 var(--sans); }
+.import-dialog input:not([type="range"]), .import-dialog select {
+  width: 100%; background: #202024; border: 1px solid #45454b; border-radius: 8px; padding: 9px;
+}
+.import-dialog select { color-scheme: dark; }
+.import-dialog input[type="file"]::file-selector-button {
+  border: 0; border-radius: 4px; background: #e8e7e9; color: #171719; padding: 3px 8px; margin-right: 8px;
+}
+.import-guide { margin: 0 0 5px; color: var(--text); font-size: 14px; }
+.import-note { margin: 3px 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
+.import-camera { min-width: 0; padding: 13px; border: 1px solid #3b3b41; border-radius: 13px; background: #1b1b1e; }
+.import-camera h3 { margin: 0 0 8px; font: 600 15px/1.4 var(--sans); }
+.import-start { margin-top: 10px; }
+.import-start input { max-width: 170px; }
+.import-clip-status { margin-top: 8px; }
+.import-image { position: relative; display: block; width: fit-content; max-width: 100%; margin: 8px auto; padding: 0; border: 0; background: #101012; cursor: crosshair; }
+.import-image img { display: block; max-width: 100%; max-height: min(340px, 48vh); width: auto; height: auto; }
+.import-image svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.import-image:focus-visible { outline: 2px solid #e4d3ff; outline-offset: 3px; }
+.import-guide-line { fill: none; stroke: #f0d7ff; stroke-width: 2.5; }
+.import-pin { fill: #291e3a; stroke: #f0d7ff; stroke-width: 1.5; }
+.import-pin-number { fill: #fff; text-anchor: middle; dominant-baseline: central; font: 600 10px var(--sans); }
+.import-cursor { fill: none; stroke: #fff; stroke-width: 2; stroke-dasharray: 3 2; }
+.import-dialog .import-scrub { display: grid; grid-template-columns: auto 1fr minmax(52px, auto); align-items: center; margin: 8px 0; }
+.import-scrub input { width: 100%; }
+.import-scrub output { font-variant-numeric: tabular-nums; text-align: right; }
+.import-footer {
+  position: sticky; bottom: 0; z-index: 1; margin-top: 18px; padding: 12px 0 4px;
+  background: #151518; border-top: 1px solid #3b3b41;
+}
+@media (max-width: 780px) {
+  .import-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .import-cameras { grid-template-columns: 1fr; }
+}
+@media (max-width: 420px) {
+  .import-header p { font-size: 13px; }
+  .import-settings input, .import-settings select { font-size: 12px; padding: 8px 5px; }
+}
 .tool .challenge-row input { flex: 1; width: auto; }
 .live { width: 100%; max-width: 320px; border-radius: 18px; box-shadow: 0 0 0 1px var(--hair-2); }
 .live-result { display: flex; flex-wrap: wrap; gap: 6px; color: var(--muted); font-size: 13px; }

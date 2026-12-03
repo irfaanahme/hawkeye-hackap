@@ -6,23 +6,28 @@ from subprocess import TimeoutExpired
 from tempfile import TemporaryDirectory
 from threading import Lock
 from time import monotonic
+from typing import Literal
 from uuid import uuid4
 
 import cv2
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 import numpy as np
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 
 from .archive import digest, make_report, moment, stamp
 from .engine import IDENTIFIER, database, find_cases, latest_run, reconstruct
+from .footage_import import (MAX_CLIP_BYTES, prune_uploads, register_upload, staged_clip,
+                             upload_name, video_preview, yolo_available)
 from .query import answer, live_answer
 from .replay import render_replay
 from .vision import MotionTracker, evidence_images, foot
 
 STATIC = Path(__file__).resolve().parent / "static"
+CASE_CARD_KEYS = ("id", "title", "description", "source", "provenance")
 
 
 class AnalyzeRequest(BaseModel):
@@ -32,6 +37,21 @@ class AnalyzeRequest(BaseModel):
 
 class QuestionRequest(BaseModel):
     question: str
+
+
+class ClipSetup(BaseModel):
+    upload: str = Field(max_length=32)
+    points: list[tuple[float, float]] = Field(min_length=3, max_length=4)
+    start: str | None = Field(default=None, max_length=12)
+
+
+class FootageSetup(BaseModel):
+    title: str = Field(min_length=1, max_length=80)
+    clock: Literal["recorder", "relative"]
+    geometry: Literal["line", "floor"]
+    detector: Literal["yolo", "motion"]
+    camera_a: ClipSetup
+    camera_b: ClipSetup
 
 
 class LiveMonitor:
@@ -87,6 +107,8 @@ def create_app(data_root):
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     processing = Lock()
     rendering = Lock()
+    importing = Lock()
+    staging = data_root / "imports"
     live_sessions = {}
     sessions_lock = Lock()
 
@@ -108,9 +130,81 @@ def create_app(data_root):
     @app.get("/api/cases")
     def cases():
         return [
-            {key: case[key] for key in ("id", "title", "description", "source", "provenance")}
+            {key: case[key] for key in CASE_CARD_KEYS}
             for _, case in find_cases(data_root).values()
         ]
+
+    @app.get("/api/import-options")
+    def import_options():
+        return {"yolo": yolo_available(data_root), "max_bytes": MAX_CLIP_BYTES}
+
+    @app.post("/api/import-clips", status_code=201)
+    async def upload_clip(request: Request, filename: str = Query(max_length=255)):
+        if request.headers.get("content-type") != "application/octet-stream":
+            raise HTTPException(415, "Send a video file as a binary upload.")
+        try:
+            name = upload_name(filename)
+            if int(request.headers.get("content-length", "0")) > MAX_CLIP_BYTES:
+                raise HTTPException(413, "Each recording must be 512 MB or smaller.")
+            staging.mkdir(parents=True, exist_ok=True)
+            await run_in_threadpool(prune_uploads, staging)
+            token = uuid4().hex
+            with TemporaryDirectory(dir=staging, prefix=".incoming-") as temporary:
+                parent = Path(temporary)
+                folder = parent / "ready"
+                folder.mkdir()
+                path = folder / name
+                size = 0
+                with path.open("wb") as stream:
+                    async for block in request.stream():
+                        size += len(block)
+                        if size > MAX_CLIP_BYTES:
+                            raise HTTPException(413, "Each recording must be 512 MB or smaller.")
+                        stream.write(block)
+                if not size:
+                    raise ValueError("The video file is empty.")
+                info, jpeg = await run_in_threadpool(video_preview, path)
+                (folder / "preview.jpg").write_bytes(jpeg)
+                folder.rename(staging / token)
+            return {"id": token, **info}
+        except (ValueError, cv2.error) as error:
+            raise HTTPException(422, str(error)) from error
+        except OSError as error:
+            raise HTTPException(500, "Could not save the clip locally. Check available disk space.") from error
+
+    @app.get("/api/import-clips/{token}/frame")
+    def preview_clip(token: str, at: float = Query(0, ge=0, le=86400)):
+        try:
+            path = staged_clip(staging, token)
+            payload = video_preview(path, at)[1] if at else path.with_name("preview.jpg").read_bytes()
+        except FileNotFoundError as error:
+            raise HTTPException(404, str(error)) from error
+        except (ValueError, cv2.error) as error:
+            raise HTTPException(422, str(error)) from error
+        return Response(payload, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/import-cases", status_code=201)
+    def add_case(setup: FootageSetup):
+        # Resolve both uploads and register the case atomically before removing either draft.
+        with importing:
+            try:
+                clips = [(staged_clip(staging, item.upload), item.points, item.start)
+                         for item in (setup.camera_a, setup.camera_b)]
+                case = register_upload(data_root, setup.title, setup.clock, setup.geometry, setup.detector, clips)
+            except FileNotFoundError as error:
+                raise HTTPException(404, str(error)) from error
+            except ValueError as error:
+                raise HTTPException(422, str(error)) from error
+            except OSError as error:
+                raise HTTPException(500, "Could not save the case locally. Check available disk space.") from error
+            for path, _, _ in clips:
+                try:
+                    path.unlink(missing_ok=True)
+                    path.with_name("preview.jpg").unlink(missing_ok=True)
+                    path.parent.rmdir()
+                except OSError:
+                    pass
+            return {key: case[key] for key in CASE_CARD_KEYS}
 
     @app.get("/api/cases/{case_id}/result")
     def result(case_id: str):

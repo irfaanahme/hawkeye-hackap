@@ -46,10 +46,14 @@ def intervals(clips, reference, offset):
     return {"recorder_intervals": coverage, "recorder_gaps": gaps, "common_intervals": common}
 
 
-def clock(value):
+def clock(value, relative=False):
     if value is None:
         return ""
     ms = round(value * 1000)
+    if relative:
+        h, remainder = divmod(abs(ms), 3_600_000)
+        m, remainder = divmod(remainder, 60_000)
+        return f"{'−' if ms < 0 else ''}{h:02}:{m:02}:{remainder / 1000:06.3f}"
     day, t = divmod(ms, 86_400_000)
     h, t = divmod(t, 3_600_000)
     m, t = divmod(t, 60_000)
@@ -63,14 +67,14 @@ def timeline(result):
     return sorted(result["events"], key=lambda e: (e["aligned"], e["id"]))
 
 
-def csv_rows(events):
+def csv_rows(events, relative=False):
     data = StringIO(newline="")
     out = writer(data)
     out.writerow(("camera", "clip", "zone", "event", "recorder_seconds", "reference_seconds",
                   "evidence_frame_clip_seconds", "match_group", "frame", "Reconciled_Time", "Entity_ID", "Event_Type", "Camera_ID"))
     for e in events:
         row = [e["camera"], e["clip"], e["zone"], e["event"], e["recorded"], e["aligned"],
-               e["clip_seconds"], e["group"], f"evidence/{e['id']}.jpg", clock(e["aligned"]), e["entity"], e["event"], e["camera"]]
+               e["clip_seconds"], e["group"], f"evidence/{e['id']}.jpg", clock(e["aligned"], relative), e["entity"], e["event"], e["camera"]]
         out.writerow(["'" + v if isinstance(v, str) and v.lstrip().startswith(("=", "+", "-", "@")) else v for v in row])
     return data.getvalue()
 
@@ -78,7 +82,9 @@ def csv_rows(events):
 def report_html(result, events):
     align = result["alignment"]
     offset = align["offset"]
-    status = (f"Add {offset:+.3f} seconds to camera {result['target']} to use camera {result['reference']} time."
+    relative = result.get("time_basis") == "relative"
+    basis = "clip time" if relative else "recorder time"
+    status = (f"Add {offset:+.3f} seconds to camera {result['target']} to use camera {result['reference']} {basis}."
               if offset is not None else align["reason"])
     event_map = {e["id"]: e for e in events}
     lines = ['<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">',
@@ -86,6 +92,8 @@ def report_html(result, events):
              f"<h1>{escape(result['title'])}</h1><p>{escape(status)}</p>",
              f"<p>{len(events)} camera observations · {len(align['anchors'])} matched crossings · Run {escape(result['run'])}</p>",
              '<p><a href="timeline.csv">Timeline CSV</a> · <a href="result.json">Run data and source checksums</a></p>']
+    if relative:
+        lines.append("<p>Time zero is the first frame of each source clip. Aligned times use the first frame of Camera A.</p>")
     if offset is not None:
         methods = {"crossing_times": "crossing times and directions",
                    "crossing_times_and_positions": "crossing times, directions and positions on the marked lines"}
@@ -109,11 +117,11 @@ def report_html(result, events):
             e = event_map[anchor[key]]
             img = f"evidence/{e['id']}.jpg"
             lines.append(f'<figure><a href="{img}"><img loading="lazy" src="{img}" alt="Evidence from camera {escape(e["camera"])}"></a>'
-                         f'<figcaption>{escape(e["camera"])} · {clock(e["recorded"])} · {escape(e["zone"])}</figcaption></figure>')
+                         f'<figcaption>{escape(e["camera"])} · {clock(e["recorded"], relative)} · {escape(e["zone"])}</figcaption></figure>')
         lines.append("</section>")
-    lines.append("<h2>Observations</h2><table><tr><th>Camera</th><th>Recorder</th><th>Reference</th><th>Event</th><th>Evidence</th></tr>")
+    lines.append(f"<h2>Observations</h2><table><tr><th>Camera</th><th>{basis.capitalize()}</th><th>Reference</th><th>Event</th><th>Evidence</th></tr>")
     for e in events:
-        lines.append(f"<tr><td>{escape(e['camera'])}</td><td>{clock(e['recorded'])}</td><td>{clock(e['aligned'])}</td>"
+        lines.append(f"<tr><td>{escape(e['camera'])}</td><td>{clock(e['recorded'], relative)}</td><td>{clock(e['aligned'], relative)}</td>"
                      f"<td>{escape(e['event'])} · {escape(e['zone'])}</td>"
                      f"<td><a href=\"evidence/{e['id']}.jpg\">Frame</a> · <a href=\"evidence/{e['id']}-crop.jpg\">Crop</a></td></tr>")
     return "\n".join(lines) + "</table></html>"
@@ -131,7 +139,7 @@ def make_report(run_dir, result):
         events = timeline(result)
         with ZipFile(temporary, "w", compression=ZIP_DEFLATED, compresslevel=1) as archive:
             archive.writestr("index.html", report_html(result, events))
-            archive.writestr("timeline.csv", csv_rows(events))
+            archive.writestr("timeline.csv", csv_rows(events, result.get("time_basis") == "relative"))
             archive.writestr("result.json", json.dumps(result, indent=2))
             for name, expected in result["evidence_sha256"].items():
                 data = (run_dir / "evidence" / name).read_bytes()

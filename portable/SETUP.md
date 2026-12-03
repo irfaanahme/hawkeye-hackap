@@ -45,7 +45,7 @@ UV="$(find .runtime -path '*/uv-*/uv' -type f -print -quit)"
 
 For a manually created environment, use its Python with `-m pip install -r requirements-vision.txt` for the first command. If your Linux machine uses CPU-only PyTorch, start by selecting the CPU installation instructions from [PyTorch](https://pytorch.org/get-started/locally/).
 
-The project README shows how to add two recordings and mark shared ground points. Use `.venv\Scripts\python.exe` in place of `.venv/bin/python` for its CLI examples on Windows. The complete field procedure is in [the validation brief](../validation/BRIEF_REVIEW.md).
+In the running app, open **Workspace → Add footage** and follow the [two-camera setup](../README.md#add-local-footage). The importer selects YOLO11n with ByteTrack when the dependencies and local weights are available. Use `.venv\Scripts\python.exe` in place of `.venv/bin/python` for the README’s CLI examples on Windows. The complete field procedure is in [the validation brief](../validation/BRIEF_REVIEW.md).
 
 ## What travels in the team’s portable bundle
 

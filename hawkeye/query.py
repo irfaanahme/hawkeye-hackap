@@ -9,6 +9,8 @@ import sqlite3
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
+from .archive import clock as format_clock
+
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -30,6 +32,10 @@ SCHEMA = {
 def hms(seconds):
     total = int(seconds) % 86400
     return f"{total // 3600:02}:{total % 3600 // 60:02}:{total % 60:02}"
+
+
+def timeline_time(result, seconds):
+    return format_clock(seconds, relative=True).rsplit(".", 1)[0] if result.get("time_basis") == "relative" else hms(seconds)
 
 
 def interpret(question, zones, example_time):
@@ -155,7 +161,7 @@ def busiest(result, scope, zones):
     peak = crossings[earliest:earliest + count]
     t = peak[0]["aligned"]
     where = f" at {scope}" if scope else ""
-    return {"text": f"The busiest observed 10-second window{where} began at {hms(t)}. "
+    return {"text": f"The busiest observed 10-second window{where} began at {timeline_time(result, t)}. "
                     f"It contained {count} indexed crossings, counting matched camera views once. "
                     "The earliest window is shown when counts tie.",
             "engine": "Evidence index", "events": peak[:16], "count": count,
@@ -235,10 +241,15 @@ def door_answer(question, result, sqlite_file):
 
 def answer(question, result, sqlite_file):
     if result["alignment"]["status"] != "aligned":
-        return {"text": "The camera clocks are unresolved. Open the recorder-order view to inspect each source.",
+        view = "Clip time" if result.get("time_basis") == "relative" else "Recorder"
+        return {"text": f"The camera alignment is unresolved. Open {view} to inspect each source.",
                 "engine": "Evidence index", "events": []}
     if not isinstance(question, str) or not question.strip() or len(question) > 450:
         raise ValueError("Enter a question of 1–450 characters.")
+    relative = result.get("time_basis") == "relative"
+    if relative and re.search(r"(?<!\d)[−-]\d{1,2}:\d{2}", question):
+        return {"text": "Use the Aligned timeline to inspect events before Camera A's first frame.",
+                "engine": "Evidence index", "events": []}
     if DOOR_STATE.search(question):
         return door_answer(question, result, sqlite_file)
     zones = sorted({event["zone"] for event in result["events"]})
@@ -249,7 +260,7 @@ def answer(question, result, sqlite_file):
         return busiest(result, None, zones)
     first = min(event["aligned"] for event in result["events"] if event["aligned"] is not None)
     try:
-        request, model = interpret(question, zones, hms(first))
+        request, model = interpret(question, zones, timeline_time(result, first))
         if not isinstance(request, dict):
             raise ValueError("Unexpected model output")
         request = normalise(question, request, zones)
@@ -340,9 +351,10 @@ def answer(question, result, sqlite_file):
         found = [json.loads(row[0]) for row in connection.execute(sql, bindings)]
     if not found:
         return response("The indexed footage contains no matching events in that selection.", anchor=anchor)
-    first, last = hms(first_time), hms(last_time)
+    first, last = timeline_time(result, first_time), timeline_time(result, last_time)
     scope = f" at {zone}" if zone else ""
-    heading = f"Found {count} camera observation{'s' if count != 1 else ''}{scope}, from {first} to {last}."
+    meaning = " Times are relative to Camera A's first frame." if relative else ""
+    heading = f"Found {count} camera observation{'s' if count != 1 else ''}{scope}, from {first} to {last}.{meaning}"
     sentences = []
     seen = set()
     for observation in found:
@@ -350,14 +362,14 @@ def answer(question, result, sqlite_file):
         if identifier in seen:
             continue
         seen.add(identifier)
-        stamp = hms(observation["aligned"])
+        stamp = timeline_time(result, observation["aligned"])
         kind = observation["event"]
         action = {"seen":"a person was observed", "door_opened":"the door opened"}.get(kind, f"a person {kind}")
         sentences.append(f"At {stamp}, {action} at {observation['zone']}.")
         if len(sentences) == 3:
             break
     if anchor is not None:
-        anchor_time = hms(anchor["aligned"])
+        anchor_time = timeline_time(result, anchor["aligned"])
         heading = f"The reference crossing is at {anchor_time}. {heading}"
     if count > 16:
         heading += " The first 16 evidence links are shown."

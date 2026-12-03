@@ -36,6 +36,7 @@ def stage_project(bundle):
         copy2(ROOT / filename, bundle / filename)
     for name in ("hawkeye", "portable", "submission", "tests", "validation"):
         copytree(ROOT / name, bundle / name, ignore=ignore_patterns(".DS_Store", "__pycache__", "*.pyc"))
+    copytree(ROOT / "docs/media", bundle / "docs/media")
 
     data = bundle / "data"
     for name in ("service-entrance", "annex-holdout", "limited-overlap"):

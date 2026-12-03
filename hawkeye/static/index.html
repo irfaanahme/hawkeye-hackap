@@ -253,7 +253,10 @@
           <p class="kicker"><i>06</i>The workspace</p>
           <h2 class="headline" id="ws-title">Every archive. Every frame.<br><em>Open to inspection.</em></h2>
         </div>
-        <div class="tabs" id="cases" role="tablist" aria-label="Case archives"><span class="tab-ink" id="tab-ink" aria-hidden="true"></span></div>
+        <div class="ws-actions">
+          <button class="btn btn-primary btn-small" id="open-import" type="button">Add footage <span aria-hidden="true">＋</span></button>
+          <div class="tabs" id="cases" role="tablist" aria-label="Case archives"><span class="tab-ink" id="tab-ink" aria-hidden="true"></span></div>
+        </div>
       </div>
 
       <div class="ws-status" id="ws-status">
@@ -291,10 +294,11 @@
             <p class="screen-empty" id="viewer-empty">No crossing selected.</p>
           </div>
           <dl class="viewer-meta">
-            <div><dt>Recorder time</dt><dd id="meta-recorded">—</dd></div>
+            <div><dt id="meta-recorded-label">Recorder time</dt><dd id="meta-recorded">—</dd></div>
             <div><dt>Aligned time</dt><dd id="meta-aligned">—</dd></div>
             <div><dt>Source</dt><dd id="meta-source">—</dd></div>
           </dl>
+          <a class="chip-btn playback-download" id="local-replay" download hidden>Download paired replay</a>
         </section>
 
         <section class="panel log" aria-labelledby="log-title">
@@ -348,6 +352,73 @@
       </div>
     </section>
   </main>
+
+  <dialog class="import-dialog" id="import-dialog" aria-labelledby="import-title">
+    <form id="import-form">
+      <header class="import-header">
+        <div>
+          <h2 id="import-title">Add footage</h2>
+          <p>Choose two recordings of the same area. Clips stay on this computer.</p>
+        </div>
+        <button class="chip-btn" id="close-import" type="button">Close <span aria-hidden="true">×</span></button>
+      </header>
+      <div class="import-settings">
+        <label>Case name <input name="title" maxlength="80" value="Live judging test" required></label>
+        <label>Time basis
+          <select name="clock">
+            <option value="relative">Start each clip at zero</option>
+            <option value="recorder">Enter recorder start times</option>
+          </select>
+        </label>
+        <label>Shared geometry
+          <select name="geometry">
+            <option value="floor">Four ground points</option>
+            <option value="line">One crossing line</option>
+          </select>
+        </label>
+        <label>Detection
+          <select name="detector">
+            <option value="yolo" disabled>YOLO11n + ByteTrack</option>
+            <option value="motion" selected>Fixed-view motion</option>
+          </select>
+        </label>
+      </div>
+      <p class="import-guide" id="import-guide"></p>
+      <p class="import-note" id="import-clock-note"></p>
+      <p class="import-note" id="import-detector-note"></p>
+      <div class="import-cameras" id="import-cameras"></div>
+      <div class="import-footer">
+        <p class="import-note" id="import-status" role="status" aria-live="polite">Choose two files to get started.</p>
+        <button class="btn btn-primary btn-small" id="submit-import" type="submit" disabled>Save and analyze</button>
+      </div>
+    </form>
+  </dialog>
+  <template id="import-camera-template">
+    <section class="import-camera">
+      <h3></h3>
+      <label class="import-file"><span>Video file</span>
+        <input type="file" accept=".mp4,.mov,.avi,.mkv">
+      </label>
+      <label class="import-start" hidden>Recorder time at first frame
+        <input type="text" placeholder="18:00:00.000" size="12" maxlength="12" autocomplete="off">
+      </label>
+      <p class="import-note import-clip-status" role="status" aria-live="polite">MP4, MOV, AVI or MKV</p>
+      <div class="import-preview" hidden>
+        <button class="import-image" type="button">
+          <img alt="">
+          <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"></svg>
+        </button>
+        <label class="import-scrub">Preview time
+          <input type="range" min="0" step="any" value="0">
+          <output>0.0 s</output>
+        </label>
+        <div class="import-point-controls">
+          <p class="import-note import-point-status" aria-live="polite"></p>
+          <button class="chip-btn import-undo" type="button" disabled>Undo point</button>
+        </div>
+      </div>
+    </section>
+  </template>
 
   <footer class="foot">
     <div class="foot-big" aria-hidden="true">HawkEye</div>

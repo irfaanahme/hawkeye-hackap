@@ -498,6 +498,8 @@ def _reconstruct(manifest_path, case, directory, offset_bound, extra_target_shif
         "evidence_sha256": {p.name: digest(p) for p in sorted(evidence.glob("*.jpg"))},
         "events": events, "elapsed": round(monotonic() - start, 2),
     }
+    if "time_basis" in case:
+        result["time_basis"] = case["time_basis"]
     database(directory / "events.sqlite", events)
     return result
 

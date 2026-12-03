@@ -40,6 +40,7 @@ Open the local URL printed in the terminal and keep the terminal open. The first
 1. Select **Watch the clocks lock** to see the correction. Open the workspace to rerun it with **Re-index footage**.
 2. Select a matched crossing and open **Compare angles** to inspect both source views.
 3. Try **Annex · blind test** for fragmented footage and **Missing overlap** for a case HawkEye leaves unresolved.
+4. Open **Workspace → Add footage** to try two of your own clips.
 
 ## How it works
 
@@ -74,6 +75,15 @@ After setup, run the same checks on a fresh copy.
 Use `.venv\Scripts\python.exe` for the equivalent commands on Windows. The synthetic benchmark writes its measurements to `data/benchmark.json`. Follow the [research reproduction notes](validation/RESULTS.md) to obtain the EPFL footage from its source.
 
 ## Add local footage
+
+1. Open **Workspace → Add footage** and select one recording for each camera. The importer accepts MP4, MOV, AVI and MKV up to 512 MB per file, provided the local decoder can read them. Both cameras should stay fixed and see the same area and activity.
+2. Use the preview sliders to find a clear frame. Mark the same four landmarks on one flat ground patch in both views, starting at the same landmark and following the perimeter in the same order. A single shared crossing line is also available.
+3. If you know the recorder times, enter the clock shown at the first frame of each clip. Otherwise use **Start each clip at zero** to reconstruct times relative to Camera A’s first frame.
+4. Select **Save and analyze**. Choose a matched crossing to compare source frames, or download the paired replay. HawkEye reports **Unresolved** and keeps the source events available if it cannot verify a correction.
+
+The clips are copied into the local data folder and remain on the machine. The solver searches a constant correction of up to ±15 minutes. [Install YOLO11n and ByteTrack before going offline](portable/SETUP.md#person-detection-for-original-footage) to use person detection. Fixed-view motion is available with the core installation and works best against a clear background.
+
+### Command-line import
 
 With the local app installed, run this from the project folder, substituting the paths to your two recordings and the start time each recorder reports. Start times use the same date. The clocks may disagree by up to 15 minutes. Choose fixed views that share visible ground features.
 

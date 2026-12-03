@@ -11,6 +11,8 @@ Open README.md for the demo walkthrough and source architecture.
 3. Follow the URL printed in the terminal and leave that terminal open.
    The first run installs dependencies and generates the synthetic examples.
    Later runs of those examples work offline.
+4. Open Workspace → Add footage to select your own pair, mark shared ground
+   and run the reconstruction.
 
 For manual setup, optional models, original footage, and calibration,
 see portable/SETUP.md and README.md.
